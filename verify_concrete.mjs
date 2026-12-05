@@ -1,0 +1,152 @@
+// Automated Verification Suite for HK CoP Concrete 2013 Designer (Beam, Slab, Column, Wall)
+import { getStressBlockParams, calcConcreteShearVc, getMaxShearStress } from './js/rebar.js';
+import { checkBeamCoP2013 } from './js/beamEngine.js';
+import { checkSlabCoP2013 } from './js/slabEngine.js';
+import { checkColumnCoP2013, getBiaxialBeta } from './js/columnEngine.js';
+import { checkWallCoP2013 } from './js/wallEngine.js';
+import { checkPunchingCoP2013 } from './js/punchingEngine.js';
+import { checkFootingCoP2013 } from './js/footingEngine.js';
+import { checkStairCoP2013 } from './js/stairEngine.js';
+import {
+  renderBeamSVG, renderSlabSVG, renderColumnSVG, renderWallSVG,
+  renderNMChartSVG, renderPunchingSVG, renderFootingSVG, renderStairSVG
+} from './js/rcSvg.js';
+import { I18N } from './js/i18n.js';
+
+let passed = 0;
+let failed = 0;
+
+function assert(cond, msg) {
+  if (cond) passed++;
+  else { failed++; print('FAIL:', msg); }
+}
+
+function approx(actual, expected, tolPct, label) {
+  const err = Math.abs(actual - expected) / Math.max(Math.abs(expected), 1e-9) * 100;
+  if (err <= tolPct) passed++;
+  else { failed++; print(`FAIL: ${label} — actual=${actual}, expected=${expected} (err=${err.toFixed(2)}%)`); }
+}
+
+// 1. Stress Block & Material Parameters (HK CoP Concrete 2013 Cl. 6.1.2.4)
+assert(getStressBlockParams(40).kPrime === 0.156 && getStressBlockParams(40).lambdaS === 0.90, 'C40 K\'=0.156, λs=0.90');
+assert(getStressBlockParams(60).kPrime === 0.120 && getStressBlockParams(60).lambdaS === 0.80, 'C60 K\'=0.120, λs=0.80');
+assert(getStressBlockParams(80).kPrime === 0.094 && getStressBlockParams(80).lambdaS === 0.72, 'C80 K\'=0.094, λs=0.72');
+assert(getMaxShearStress(40) === 5.06, `C40 vmax = 5.06 (got ${getMaxShearStress(40)})`);
+assert(getMaxShearStress(80) === 7.00, `C80 vmax capped at 7.0 (got ${getMaxShearStress(80)})`);
+
+// 2. Table 6.3 Concrete Shear Stress vc Benchmark (100As/bd = 1.0, d = 400, fcu = 40 -> 0.79/1.25 * 1 * 1 * (40/25)^(1/3) = 0.739)
+approx(calcConcreteShearVc(1000, 250, 400, 40, true).vc, 0.739, 1.0, 'Table 6.3 vc benchmark (C40, ρ=1%, d=400)');
+// Verify fcu > 40 is capped at 40 in Table 6.3
+assert(calcConcreteShearVc(1000, 250, 400, 60, true).vc === calcConcreteShearVc(1000, 250, 400, 40, true).vc, 'Table 6.3 vc caps fcu at 40 MPa');
+
+// 3. RC BEAM TESTS (Singly, Doubly, Flanged T-Beam)
+const beam1In = { beamType: 'rect', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 350, bf: 1200, hf: 150, h: 650, span_m: 7.0, support: 'continuous', M_kNm: 320, V_kN: 240, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 175 };
+const beam1 = checkBeamCoP2013(beam1In);
+// Hand calc: d = 650-35-10-12.5 = 592.5mm, K = 320e6/(350*592.5^2*40) = 0.0651, z = 592.5*(0.5+sqrt(0.25-0.0651/0.8933))=545.6mm, As = 320e6/(435*545.6)=1348 mm2
+approx(beam1.geometry.d, 592.5, 0.1, 'Beam d');
+approx(beam1.flexure.K, 0.0651, 1.0, 'Beam K');
+approx(beam1.flexure.AsReq, 1348, 2.0, 'Beam As,req');
+assert(beam1.summary.pass === true, `Typical Floor Beam passes (UR=${beam1.summary.maxUR})`);
+assert(!renderBeamSVG(beam1In, beam1).includes('NaN'), 'Beam SVG valid');
+
+const beam2In = { beamType: 'rect', fcu: 50, fy: 500, fyv: 500, cover: 40, bw: 500, bf: 1500, hf: 200, h: 1000, span_m: 9.0, support: 'simple', M_kNm: 2650, V_kN: 1250, nBot: 8, diaBot: 32, nTop: 4, diaTop: 32, linkLegs: 4, linkDia: 12, linkSpacing: 125 };
+const beam2 = checkBeamCoP2013(beam2In);
+assert(beam2.flexure.K > 0.120 && beam2.flexure.AsPrimeReq > 0, `Heavy C50 transfer beam triggers doubly reinforced (K=${beam2.flexure.K}, As'=${beam2.flexure.AsPrimeReq})`);
+
+const beam3In = { beamType: 'flanged', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 300, bf: 1500, hf: 160, h: 600, span_m: 8.0, support: 'simple', M_kNm: 410, V_kN: 260, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 150 };
+const beam3 = checkBeamCoP2013(beam3In);
+assert(beam3.summary.pass === true, `Flanged T-Beam passes (UR=${beam3.summary.maxUR})`);
+assert(!renderBeamSVG(beam3In, beam3).includes('NaN'), 'Flanged Beam SVG valid');
+
+// 4. RC SLAB TESTS (Two-Way Table 6.6 & Cantilever One-Way)
+const slab1In = { slabType: 'two_way', edgeCase: 'case1', oneWaySupport: 'continuous', fcu: 35, fy: 500, cover: 25, h: 175, lx_m: 5.2, ly_m: 6.4, gk_kPa: 5.8, qk_kPa: 3.0, diaX: 12, spacingX: 150, diaY: 10, spacingY: 200 };
+const slab1 = checkSlabCoP2013(slab1In);
+// n = 1.4*5.8 + 1.6*3.0 = 8.12 + 4.80 = 12.92 kPa
+approx(slab1.loading.n_kPa, 12.92, 0.2, 'Slab factored UDL n');
+assert(slab1.geometry.slabType === 'two_way', 'Slab is two-way (ly/lx=1.23)');
+assert(slab1.summary.pass === true, `Two-way interior slab passes (UR=${slab1.summary.maxUR})`);
+assert(!renderSlabSVG(slab1In, slab1).includes('NaN'), 'Slab SVG valid');
+
+const slabCantIn = { slabType: 'one_way', edgeCase: 'case1', oneWaySupport: 'cantilever', fcu: 40, fy: 500, cover: 30, h: 200, lx_m: 1.8, ly_m: 5.0, gk_kPa: 6.4, qk_kPa: 4.0, diaX: 12, spacingX: 150, diaY: 10, spacingY: 200 };
+const slabCant = checkSlabCoP2013(slabCantIn);
+// Cantilever M = 0.5 * (1.4*6.4 + 1.6*4.0) * 1.8^2 = 0.5 * 15.36 * 3.24 = 24.88 kNm/m
+approx(slabCant.loading.MsxNeg, 24.88, 0.5, 'Cantilever slab moment');
+assert(slabCant.summary.pass === true, `Cantilever balcony slab passes (UR=${slabCant.summary.maxUR})`);
+
+// 5. RC COLUMN TESTS (Table 6.11 beta, Short Braced Biaxial & Slender Unbraced)
+approx(getBiaxialBeta(0, 500, 600, 45), 1.00, 0.5, 'Table 6.11 beta at 0');
+approx(getBiaxialBeta(4050, 500, 600, 45), 0.65, 0.5, 'Table 6.11 beta at N/(bhfcu)=0.30');
+approx(getBiaxialBeta(9000, 500, 600, 45), 0.30, 0.5, 'Table 6.11 beta at >=0.60');
+
+const col1In = { fcu: 45, fy: 500, fyv: 500, cover: 40, b: 500, h: 600, l0_m: 4.2, bracing: 'braced', betaX: 0.85, betaY: 0.85, N_kN: 3400, Mx_kNm: 210, My_kNm: 110, Vx_kN: 120, nX: 4, nY: 4, barDia: 25, linkDia: 10, linkSpacing: 200 };
+const col1 = checkColumnCoP2013(col1In);
+assert(col1.rebar.totalBars === 12, `4x4 perimeter column has 12 bars (got ${col1.rebar.totalBars})`);
+assert(col1.slenderness.isSlender === false, 'Typical 500x600 column is short');
+assert(col1.summary.pass === true, `Typical braced column passes (UR=${col1.summary.maxUR})`);
+assert(!renderColumnSVG(col1In, col1).includes('NaN'), 'Column CAD SVG valid');
+assert(!renderNMChartSVG(col1.biaxial.activeEnv, col1.biaxial.N_kN, col1.biaxial.Meq_kNm, 'x-x', true).includes('NaN'), 'Column N-M Chart SVG valid');
+
+const colSlenderIn = { fcu: 45, fy: 500, fyv: 500, cover: 40, b: 450, h: 450, l0_m: 6.0, bracing: 'unbraced', betaX: 1.2, betaY: 1.2, N_kN: 1450, Mx_kNm: 120, My_kNm: 60, Vx_kN: 75, nX: 4, nY: 4, barDia: 25, linkDia: 10, linkSpacing: 175 };
+const colSlender = checkColumnCoP2013(colSlenderIn);
+assert(colSlender.slenderness.isSlender === true && colSlender.slenderness.MaddX_kNm > 0, `Unbraced slender column computes Madd (${colSlender.slenderness.MaddX_kNm} kNm)`);
+
+// 6. RC WALL TESTS (Core Shear Wall & Slender Basement Wall)
+const wall1In = { fcu: 45, fy: 500, cover: 35, hw: 300, Lw: 3600, l0_m: 3.8, bracing: 'braced', beta: 0.75, N_kN: 5200, Min_kNm: 4800, Mout_kNm_m: 25, V_kN: 1450, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 175 };
+const wall1 = checkWallCoP2013(wall1In);
+assert(wall1.slenderness.isSlender === false, 'Core wall le/hw = 9.5 is stocky');
+assert(wall1.summary.pass === true, `Core shear wall passes (UR=${wall1.summary.maxUR})`);
+assert(!renderWallSVG(wall1In, wall1).includes('NaN'), 'Wall CAD SVG valid');
+assert(!renderNMChartSVG(wall1.inPlane.envIn, wall1.inPlane.N_kN, wall1.inPlane.Min_kNm, 'In-Plane', true).includes('NaN'), 'Wall In-Plane N-M SVG valid');
+
+const wallSlenderIn = { fcu: 40, fy: 500, cover: 40, hw: 250, Lw: 4000, l0_m: 5.2, bracing: 'braced', beta: 0.85, N_kN: 2400, Min_kNm: 1200, Mout_kNm_m: 38, V_kN: 650, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 200 };
+const wallSlender = checkWallCoP2013(wallSlenderIn);
+assert(wallSlender.slenderness.isSlender === true && wallSlender.outOfPlane.MaddOut_kNm_m > 0, `Slender basement wall computes Madd,out (${wallSlender.outOfPlane.MaddOut_kNm_m} kNm/m)`);
+
+// 7. PUNCHING SHEAR TESTS (Cl. 6.1.5 — Interior No Links, Heavy Links, Edge Column)
+const punch1In = { fcu: 40, fyv: 500, cover: 25, h: 275, colLocation: 'interior', colShape: 'rect', cx: 500, cy: 500, V_kN: 820, Mt_kNm: 0, diaX: 16, spacingX: 150, diaY: 16, spacingY: 150, linkDia: 10, linksPerPerim: 16 };
+const punch1 = checkPunchingCoP2013(punch1In);
+// Hand calc: dx = 275-25-8 = 242, dy = 226, d = 234mm; u0 = 2000mm; u1 = 2000 + 12*234 = 4808mm; beta = 1.15; Veff = 943kN
+approx(punch1.geometry.d, 234, 0.2, 'Punching avg d');
+approx(punch1.geometry.u1, 4808, 0.2, 'Punching critical perimeter u1 (1.5d)');
+approx(punch1.forces.Veff_kN, 943.0, 0.2, 'Punching Veff = 1.15*820');
+assert(!renderPunchingSVG(punch1In, punch1).includes('NaN'), 'Punching CAD SVG valid');
+
+const punch2In = { fcu: 45, fyv: 500, cover: 30, h: 300, colLocation: 'interior', colShape: 'rect', cx: 600, cy: 600, V_kN: 1550, Mt_kNm: 85, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150, linkDia: 12, linksPerPerim: 20 };
+const punch2 = checkPunchingCoP2013(punch2In);
+assert(punch2.perimeter1.needsLinks === true && punch2.perimeter1.totalReinforcedPerimeters >= 2, `Heavy interior triggers punching links (${punch2.perimeter1.totalReinforcedPerimeters} rings)`);
+assert(punch2.summary.pass === true, `Heavy interior punching with 20-T12 links passes (UR=${punch2.summary.maxUR})`);
+
+// 8. PAD FOOTING TESTS (Cl. 6.7 — SLS Bearing, ULS Flexure, 1.0d Shear, 1.5d Punching)
+const ftg1In = { fcu: 40, fy: 500, cover: 50, Lx_m: 3.2, Ly_m: 3.2, h: 750, soilDepth_m: 0.5, cx: 500, cy: 500, qAllow_kPa: 250, Nsls_kN: 1650, Mxsls_kNm: 120, Mysls_kNm: 60, Nuls_kN: 2400, Mxuls_kNm: 175, Myuls_kNm: 90, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150 };
+const ftg1 = checkFootingCoP2013(ftg1In);
+// Hand calc: Wself = (24.5*0.75 + 19*0.5)*10.24 = 285.44 kN; qAvg = (1650+285.44)/10.24 = 189.0 kPa; qMx = 6*120/32.768 = 21.97; qMy = 10.99; qMax = 222.0 kPa
+approx(ftg1.geometry.Wself_kN, 285.4, 0.5, 'Footing self-weight + soil');
+approx(ftg1.bearing.qMax_sls, 222.0, 0.5, 'Footing SLS qmax');
+assert(ftg1.bearing.hasUplift === false, 'Footing has no uplift');
+assert(ftg1.summary.pass === true, `Typical square pad footing passes (UR=${ftg1.summary.maxUR})`);
+assert(!renderFootingSVG(ftg1In, ftg1).includes('NaN'), 'Footing CAD SVG valid');
+
+// 9. RC STAIRCASE TESTS (Cl. 6.6 & Cl. 6.6.2.1 +15% L/d Bonus)
+const stair1In = { fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaDist: 10, spacingDist: 200 };
+const stair1 = checkStairCoP2013(stair1In);
+// Hand calc: Lflight = 2.5m, Leff = 4.1m, flightPct = 61.0% (>=60% -> +15% Cl. 6.6.2.1 bonus)
+approx(stair1.geometry.Leff_m, 4.1, 0.1, 'Staircase Leff');
+assert(stair1.deflection.stairBonus === 1.15, `Staircase flight ${stair1.geometry.flightPct}% >= 60% gets +15% bonus (Cl. 6.6.2.1)`);
+assert(stair1.summary.pass === true, `HK Escape Stair passes (UR=${stair1.summary.maxUR})`);
+assert(!renderStairSVG(stair1In, stair1).includes('NaN'), 'Staircase CAD SVG valid');
+
+// Verify flight < 60% does NOT receive +15% bonus
+const stairNoBonus = checkStairCoP2013({ ...stair1In, Lland1_m: 1.2, Lland2_m: 1.2 }); // 2.5 / 4.9 = 51.0% < 60%
+assert(stairNoBonus.deflection.stairBonus === 1.0, `Staircase flight ${stairNoBonus.geometry.flightPct}% < 60% gets 1.0 bonus`);
+
+// 10. i18n Parity
+assert(Object.keys(I18N.en).length === Object.keys(I18N.zh).length, 'i18n EN and ZH key parity');
+
+print(`\n=== CoP CONCRETE 2013 VERIFICATION COMPLETE: ${passed} passed, ${failed} failed ===`);
+print(`Beam1:  UR=${beam1.summary.maxUR} (${beam1.summary.governingCheck})`);
+print(`Slab1:  UR=${slab1.summary.maxUR} (${slab1.summary.governingCheck})`);
+print(`Col1:   UR=${col1.summary.maxUR} (Meq=${col1.biaxial.Meq_kNm}/${col1.biaxial.Mcap_kNm} kNm)`);
+print(`Wall1:  UR=${wall1.summary.maxUR} (Min=${wall1.inPlane.Min_kNm}/${wall1.inPlane.McapIn_kNm} kNm)`);
+print(`Punch2: UR=${punch2.summary.maxUR} (v1=${punch2.perimeter1.v1}/${punch2.perimeter1.vc} MPa, ${punch2.perimeter1.totalReinforcedPerimeters} rings)`);
+print(`Ftg1:   UR=${ftg1.summary.maxUR} (qmax=${ftg1.bearing.qMax_sls}/${ftg1.bearing.qAllow_kPa} kPa, v1=${ftg1.punching.v1}/${ftg1.punching.vcPunch})`);
+print(`Stair1: UR=${stair1.summary.maxUR} (M=${stair1.loading.Mdes_kNm_m} kNm/m, L/d=${stair1.deflection.actualSpanDepth}/${stair1.deflection.allowSpanDepth})`);

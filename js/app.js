@@ -1,0 +1,1240 @@
+// HK CoP Concrete 2013 — RC Beam, Slab, Column & Wall Interactive Application Controller
+
+import { I18N } from './i18n.js';
+import { BAR_DIAS, CONCRETE_GRADES } from './rebar.js';
+import { checkBeamCoP2013 } from './beamEngine.js';
+import { checkSlabCoP2013, TABLE_6_6_CASES } from './slabEngine.js';
+import { checkColumnCoP2013 } from './columnEngine.js';
+import { checkWallCoP2013 } from './wallEngine.js';
+import { checkPunchingCoP2013 } from './punchingEngine.js';
+import { checkFootingCoP2013 } from './footingEngine.js';
+import { checkStairCoP2013 } from './stairEngine.js';
+import {
+  renderBeamSVG,
+  renderSlabSVG,
+  renderColumnSVG,
+  renderWallSVG,
+  renderNMChartSVG,
+  renderPunchingSVG,
+  renderFootingSVG,
+  renderStairSVG
+} from './rcSvg.js';
+
+const PRESETS = {
+  beam: [
+    {
+      labelEn: 'Typical Floor Beam', labelZh: '標準樓面主梁',
+      data: { ref: 'B1 — Typical Floor Beam', beamType: 'rect', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 350, bf: 1200, hf: 150, h: 650, span_m: 7.0, support: 'continuous', M_kNm: 320, V_kN: 240, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 175 }
+    },
+    {
+      labelEn: 'Heavy Transfer Beam (Doubly)', labelZh: '重型轉換梁 (雙筋)',
+      data: { ref: 'TB1 — Transfer Beam', beamType: 'rect', fcu: 50, fy: 500, fyv: 500, cover: 40, bw: 500, bf: 1500, hf: 200, h: 1000, span_m: 9.0, support: 'simple', M_kNm: 2650, V_kN: 1250, nBot: 8, diaBot: 32, nTop: 4, diaTop: 32, linkLegs: 4, linkDia: 12, linkSpacing: 125 }
+    },
+    {
+      labelEn: 'Flanged T-Beam', labelZh: 'T 形翼緣梁',
+      data: { ref: 'FB1 — Flanged T-Beam', beamType: 'flanged', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 300, bf: 1500, hf: 160, h: 600, span_m: 8.0, support: 'simple', M_kNm: 410, V_kN: 260, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 150 }
+    }
+  ],
+  slab: [
+    {
+      labelEn: 'Two-Way Interior Panel', labelZh: '雙向內部樓板',
+      data: { ref: 'S1 — Typical Interior Slab', slabType: 'two_way', edgeCase: 'case1', oneWaySupport: 'continuous', fcu: 35, fy: 500, cover: 25, h: 175, lx_m: 5.2, ly_m: 6.4, gk_kPa: 5.8, qk_kPa: 3.0, diaX: 12, spacingX: 150, diaY: 10, spacingY: 200 }
+    },
+    {
+      labelEn: 'Two-Way Corner Panel', labelZh: '雙向角板 (Case 4)',
+      data: { ref: 'S2 — Corner Slab Panel', slabType: 'two_way', edgeCase: 'case4', oneWaySupport: 'continuous', fcu: 40, fy: 500, cover: 25, h: 200, lx_m: 5.5, ly_m: 6.2, gk_kPa: 6.5, qk_kPa: 4.0, diaX: 12, spacingX: 125, diaY: 12, spacingY: 175 }
+    },
+    {
+      labelEn: 'Cantilever Balcony Slab', labelZh: '懸臂露台樓板',
+      data: { ref: 'CS1 — Cantilever Balcony', slabType: 'one_way', edgeCase: 'case1', oneWaySupport: 'cantilever', fcu: 40, fy: 500, cover: 30, h: 200, lx_m: 1.8, ly_m: 5.0, gk_kPa: 6.4, qk_kPa: 4.0, diaX: 12, spacingX: 150, diaY: 10, spacingY: 200 }
+    }
+  ],
+  column: [
+    {
+      labelEn: 'Typical Braced Column', labelZh: '標準有支撐柱',
+      data: { ref: 'C1 — Typical Building Column', fcu: 45, fy: 500, fyv: 500, cover: 40, b: 500, h: 600, l0_m: 4.2, bracing: 'braced', betaX: 0.85, betaY: 0.85, N_kN: 3400, Mx_kNm: 210, My_kNm: 110, Vx_kN: 120, nX: 4, nY: 4, barDia: 25, linkDia: 10, linkSpacing: 200 }
+    },
+    {
+      labelEn: 'High-Rise C60 Mega Column', labelZh: '高層 C60 重型柱',
+      data: { ref: 'C2 — Lower Tower Column', fcu: 60, fy: 500, fyv: 500, cover: 40, b: 700, h: 800, l0_m: 4.8, bracing: 'braced', betaX: 0.80, betaY: 0.80, N_kN: 9800, Mx_kNm: 580, My_kNm: 320, Vx_kN: 260, nX: 5, nY: 5, barDia: 32, linkDia: 12, linkSpacing: 200 }
+    },
+    {
+      labelEn: 'Slender Unbraced Column', labelZh: '無支撐細長柱',
+      data: { ref: 'C3 — Atrium Slender Column', fcu: 45, fy: 500, fyv: 500, cover: 40, b: 450, h: 450, l0_m: 6.0, bracing: 'unbraced', betaX: 1.2, betaY: 1.2, N_kN: 1450, Mx_kNm: 120, My_kNm: 60, Vx_kN: 75, nX: 4, nY: 4, barDia: 25, linkDia: 10, linkSpacing: 175 }
+    }
+  ],
+  wall: [
+    {
+      labelEn: 'Core Shear Wall (C45)', labelZh: '核心筒剪力牆 (C45)',
+      data: { ref: 'SW1 — Core Shear Wall', fcu: 45, fy: 500, cover: 35, hw: 300, Lw: 3600, l0_m: 3.8, bracing: 'braced', beta: 0.75, N_kN: 5200, Min_kNm: 4800, Mout_kNm_m: 25, V_kN: 1450, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 175 }
+    },
+    {
+      labelEn: 'High-Rise Tower Wall (C60)', labelZh: '高層住宅承重牆 (C60)',
+      data: { ref: 'SW2 — Tower Structural Wall', fcu: 60, fy: 500, cover: 35, hw: 400, Lw: 5000, l0_m: 3.5, bracing: 'braced', beta: 0.75, N_kN: 14500, Min_kNm: 16500, Mout_kNm_m: 45, V_kN: 3200, vertDia: 20, vertSpacing: 150, horizDia: 16, horizSpacing: 175 }
+    },
+    {
+      labelEn: 'Slender Basement Wall', labelZh: '細長地庫剪力牆',
+      data: { ref: 'BW1 — Deep Basement Wall', fcu: 40, fy: 500, cover: 40, hw: 250, Lw: 4000, l0_m: 5.2, bracing: 'braced', beta: 0.85, N_kN: 2400, Min_kNm: 1200, Mout_kNm_m: 38, V_kN: 650, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 200 }
+    }
+  ],
+  punching: [
+    {
+      labelEn: 'Interior Flat Slab Column', labelZh: '無梁樓板中柱沖切',
+      data: { ref: 'PS1 — Interior Column Head', fcu: 40, fyv: 500, cover: 25, h: 275, colLocation: 'interior', colShape: 'rect', cx: 500, cy: 500, V_kN: 820, Mt_kNm: 0, diaX: 16, spacingX: 150, diaY: 16, spacingY: 150, linkDia: 10, linksPerPerim: 16 }
+    },
+    {
+      labelEn: 'Heavy Interior (Links Req.)', labelZh: '重載中柱 (需抗沖切箍筋)',
+      data: { ref: 'PS2 — Heavy Podium Slab', fcu: 45, fyv: 500, cover: 30, h: 300, colLocation: 'interior', colShape: 'rect', cx: 600, cy: 600, V_kN: 1550, Mt_kNm: 85, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150, linkDia: 12, linksPerPerim: 20 }
+    },
+    {
+      labelEn: 'Edge Column Flat Slab', labelZh: '無梁樓板邊柱沖切',
+      data: { ref: 'PS3 — Edge Column Head', fcu: 40, fyv: 500, cover: 25, h: 275, colLocation: 'edge', colShape: 'rect', cx: 450, cy: 450, V_kN: 480, Mt_kNm: 65, diaX: 16, spacingX: 150, diaY: 16, spacingY: 150, linkDia: 10, linksPerPerim: 12 }
+    }
+  ],
+  footing: [
+    {
+      labelEn: 'Typical Square Pad Footing', labelZh: '標準方形獨立柱基',
+      data: { ref: 'F1 — Typical Pad Footing', fcu: 40, fy: 500, cover: 50, Lx_m: 3.2, Ly_m: 3.2, h: 750, soilDepth_m: 0.5, cx: 500, cy: 500, qAllow_kPa: 250, Nsls_kN: 1650, Mxsls_kNm: 120, Mysls_kNm: 60, Nuls_kN: 2400, Mxuls_kNm: 175, Myuls_kNm: 90, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150 }
+    },
+    {
+      labelEn: 'Heavy Bearing Rock Footing', labelZh: '高承載力岩層柱基',
+      data: { ref: 'F2 — Rock-Bearing Pad', fcu: 45, fy: 500, cover: 50, Lx_m: 2.8, Ly_m: 2.8, h: 900, soilDepth_m: 0.6, cx: 600, cy: 600, qAllow_kPa: 600, Nsls_kN: 3400, Mxsls_kNm: 180, Mysls_kNm: 90, Nuls_kN: 4950, Mxuls_kNm: 260, Myuls_kNm: 130, diaX: 25, spacingX: 150, diaY: 25, spacingY: 150 }
+    },
+    {
+      labelEn: 'Rectangular Moment Footing', labelZh: '矩形抗傾覆獨立基礎',
+      data: { ref: 'F3 — Moment Frame Footing', fcu: 40, fy: 500, cover: 50, Lx_m: 4.0, Ly_m: 2.6, h: 800, soilDepth_m: 0.5, cx: 500, cy: 400, qAllow_kPa: 220, Nsls_kN: 1450, Mxsls_kNm: 320, Mysls_kNm: 40, Nuls_kN: 2100, Mxuls_kNm: 465, Myuls_kNm: 60, diaX: 20, spacingX: 125, diaY: 16, spacingY: 150 }
+    }
+  ],
+  stair: [
+    {
+      labelEn: 'HK Escape Stair (4 kPa)', labelZh: '香港走火樓梯 (4 kPa)',
+      data: { ref: 'ST1 — Main Escape Staircase', fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaDist: 10, spacingDist: 200 }
+    },
+    {
+      labelEn: 'Domestic Residential Stair', labelZh: '住宅標準樓梯 (3 kPa)',
+      data: { ref: 'ST2 — Residential Flight', fcu: 35, fy: 500, cover: 25, support: 'continuous', hw: 175, riser: 170, going: 250, nTreads: 9, Lland1_m: 0.9, Lland2_m: 0.9, finishes_kPa: 1.2, qk_kPa: 3.0, diaMain: 12, spacingMain: 125, diaDist: 10, spacingDist: 200 }
+    },
+    {
+      labelEn: 'Long-Span Atrium Stair', labelZh: '大跨度大堂樓梯',
+      data: { ref: 'ST3 — Feature Atrium Stair', fcu: 40, fy: 500, cover: 25, support: 'simple', hw: 275, riser: 155, going: 280, nTreads: 12, Lland1_m: 1.0, Lland2_m: 1.0, finishes_kPa: 2.0, qk_kPa: 5.0, diaMain: 20, spacingMain: 125, diaDist: 12, spacingDist: 175 }
+    }
+  ]
+};
+
+const state = {
+  lang: 'en',
+  activeModule: 'beam',
+  beam: { ...PRESETS.beam[0].data },
+  slab: { ...PRESETS.slab[0].data },
+  column: { ...PRESETS.column[0].data },
+  wall: { ...PRESETS.wall[0].data },
+  punching: { ...PRESETS.punching[0].data },
+  footing: { ...PRESETS.footing[0].data },
+  stair: { ...PRESETS.stair[0].data }
+};
+
+const $ = id => document.getElementById(id);
+const t = key => I18N[state.lang][key] || key;
+
+function urClass(ur) {
+  if (ur > 1.0) return 'fail';
+  if (ur > 0.85) return 'warn';
+  return 'pass';
+}
+
+function badgeHtml(pass, warnOnly = false) {
+  if (!pass) return `<span class="badge badge-fail">${t('fail')}</span>`;
+  if (warnOnly) return `<span class="badge badge-warn">${t('warn')}</span>`;
+  return `<span class="badge badge-pass">${t('pass')}</span>`;
+}
+
+function urBarHtml(ur) {
+  const pct = Math.min(100, Math.max(0, ur * 100));
+  const cls = urClass(ur);
+  return `
+    <div class="ur-row">
+      <div class="ur-track"><div class="ur-fill ${cls}" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="ur-num" style="color:var(--${cls})">${ur > 9.9 ? '>9.9' : ur.toFixed(3)}</div>
+    </div>
+  `;
+}
+
+function selectOptions(arr, selected, prefix = '', suffix = '') {
+  return arr.map(v => `<option value="${v}" ${Number(v) === Number(selected) ? 'selected' : ''}>${prefix}${v}${suffix}</option>`).join('');
+}
+
+// ==================== INITIALIZATION ====================
+function init() {
+  document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      state.activeModule = tab.dataset.module;
+      document.querySelectorAll('.nav-tab').forEach(x => x.classList.toggle('active', x === tab));
+      renderSidebar();
+      recalculateAndRender();
+    });
+  });
+
+  $('btnLang').addEventListener('click', () => {
+    state.lang = state.lang === 'en' ? 'zh' : 'en';
+    applyHeaderI18n();
+    renderSidebar();
+    recalculateAndRender();
+  });
+
+  $('btnPrint').addEventListener('click', () => window.print());
+
+  applyHeaderI18n();
+  renderSidebar();
+  recalculateAndRender();
+}
+
+function applyHeaderI18n() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (I18N[state.lang][k]) el.textContent = I18N[state.lang][k];
+  });
+}
+
+// ==================== DYNAMIC SIDEBAR RENDERER ====================
+function renderSidebar() {
+  const mod = state.activeModule;
+  const d = state[mod];
+  const presets = PRESETS[mod];
+
+  const presetBtns = presets.map((p, idx) => `
+    <button type="button" class="preset-btn" data-pidx="${idx}">${state.lang === 'zh' ? p.labelZh : p.labelEn}</button>
+  `).join('');
+
+  let formHtml = '';
+  if (mod === 'beam') {
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
+          <div class="field"><label>fyv (MPa)</label><input type="number" data-k="fyv" value="${d.fyv}" step="10"/></div>
+          <div class="field"><label>Cover (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="field">
+          <label>${t('beamType')}</label>
+          <select data-k="beamType">
+            <option value="rect" ${d.beamType === 'rect' ? 'selected' : ''}>${t('beamRect')}</option>
+            <option value="flanged" ${d.beamType === 'flanged' ? 'selected' : ''}>${t('beamFlanged')}</option>
+          </select>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>bw (mm)</label><input type="number" data-k="bw" value="${d.bw}" step="25"/></div>
+          <div class="field"><label>h (mm)</label><input type="number" data-k="h" value="${d.h}" step="25"/></div>
+          <div class="field"><label>Span L (m)</label><input type="number" data-k="span_m" value="${d.span_m}" step="0.2"/></div>
+        </div>
+        ${d.beamType === 'flanged' ? `
+          <div class="grid-2">
+            <div class="field"><label>Flange bf (mm)</label><input type="number" data-k="bf" value="${d.bf}" step="50"/></div>
+            <div class="field"><label>Flange hf (mm)</label><input type="number" data-k="hf" value="${d.hf}" step="10"/></div>
+          </div>
+        ` : ''}
+        <div class="field">
+          <label>${t('beamSupport')}</label>
+          <select data-k="support">
+            <option value="continuous" ${d.support === 'continuous' ? 'selected' : ''}>${t('supCont')}</option>
+            <option value="simple" ${d.support === 'simple' ? 'selected' : ''}>${t('supSimple')}</option>
+            <option value="cantilever" ${d.support === 'cantilever' ? 'selected' : ''}>${t('supCant')}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secLoads')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Design M (kNm)</label><input type="number" data-k="M_kNm" value="${d.M_kNm}" step="10"/></div>
+          <div class="field"><label>Design V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="10"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secRebar')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Bottom Bars (n)</label><input type="number" data-k="nBot" value="${d.nBot}" min="2" max="14"/></div>
+          <div class="field"><label>Bottom Ø</label><select data-k="diaBot">${selectOptions([12,16,20,25,32,40], d.diaBot, 'T')}</select></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Top Bars (n')</label><input type="number" data-k="nTop" value="${d.nTop}" min="2" max="10"/></div>
+          <div class="field"><label>Top Ø</label><select data-k="diaTop">${selectOptions([12,16,20,25,32,40], d.diaTop, 'T')}</select></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Link Legs</label><select data-k="linkLegs">${selectOptions([2,3,4,6], d.linkLegs)}</select></div>
+          <div class="field"><label>Link Ø</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>Spacing</label><input type="number" data-k="linkSpacing" value="${d.linkSpacing}" step="25" min="75"/></div>
+        </div>
+      </div>
+    `;
+  } else if (mod === 'slab') {
+    const edgeOpts = Object.entries(TABLE_6_6_CASES).map(([k, v]) =>
+      `<option value="${k}" ${d.edgeCase === k ? 'selected' : ''}>${state.lang === 'zh' ? v.nameZh : v.nameEn}</option>`
+    ).join('');
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
+          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="field">
+          <label>${t('slabType')}</label>
+          <select data-k="slabType">
+            <option value="two_way" ${d.slabType === 'two_way' ? 'selected' : ''}>${t('slabTwoWay')}</option>
+            <option value="one_way" ${d.slabType === 'one_way' ? 'selected' : ''}>${t('slabOneWay')}</option>
+          </select>
+        </div>
+        ${d.slabType === 'two_way' ? `
+          <div class="field"><label>${t('slabEdgeCase')}</label><select data-k="edgeCase">${edgeOpts}</select></div>
+        ` : `
+          <div class="field">
+            <label>${t('beamSupport')}</label>
+            <select data-k="oneWaySupport">
+              <option value="continuous" ${d.oneWaySupport === 'continuous' ? 'selected' : ''}>${t('supCont')}</option>
+              <option value="simple" ${d.oneWaySupport === 'simple' ? 'selected' : ''}>${t('supSimple')}</option>
+              <option value="cantilever" ${d.oneWaySupport === 'cantilever' ? 'selected' : ''}>${t('supCant')}</option>
+            </select>
+          </div>
+        `}
+        <div class="grid-3">
+          <div class="field"><label>Thick h (mm)</label><input type="number" data-k="h" value="${d.h}" step="25"/></div>
+          <div class="field"><label>Short lx (m)</label><input type="number" data-k="lx_m" value="${d.lx_m}" step="0.2"/></div>
+          <div class="field"><label>Long ly (m)</label><input type="number" data-k="ly_m" value="${d.ly_m}" step="0.2"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secLoads')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Dead Gk (kPa)</label><input type="number" data-k="gk_kPa" value="${d.gk_kPa}" step="0.5"/></div>
+          <div class="field"><label>Imposed Qk (kPa)</label><input type="number" data-k="qk_kPa" value="${d.qk_kPa}" step="0.5"/></div>
+        </div>
+        <div class="mini-note">Factored UDL n = 1.4·Gk + 1.6·Qk (HK CoP 2013 Table 2.1)</div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secRebar')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Short-Span X Ø</label><select data-k="diaX">${selectOptions([10,12,16,20,25], d.diaX, 'T')}</select></div>
+          <div class="field"><label>Spacing X (mm)</label><input type="number" data-k="spacingX" value="${d.spacingX}" step="25" min="75"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Long-Span Y Ø</label><select data-k="diaY">${selectOptions([10,12,16,20,25], d.diaY, 'T')}</select></div>
+          <div class="field"><label>Spacing Y (mm)</label><input type="number" data-k="spacingY" value="${d.spacingY}" step="25" min="75"/></div>
+        </div>
+      </div>
+    `;
+  } else if (mod === 'column') {
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
+          <div class="field"><label>fyv (MPa)</label><input type="number" data-k="fyv" value="${d.fyv}" step="10"/></div>
+          <div class="field"><label>Cover (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="grid-3">
+          <div class="field"><label>Width b</label><input type="number" data-k="b" value="${d.b}" step="50"/></div>
+          <div class="field"><label>Depth h</label><input type="number" data-k="h" value="${d.h}" step="50"/></div>
+          <div class="field"><label>Height l0 (m)</label><input type="number" data-k="l0_m" value="${d.l0_m}" step="0.2"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label>Bracing</label>
+            <select data-k="bracing">
+              <option value="braced" ${d.bracing === 'braced' ? 'selected' : ''}>${t('braced')}</option>
+              <option value="unbraced" ${d.bracing === 'unbraced' ? 'selected' : ''}>${t('unbraced')}</option>
+            </select>
+          </div>
+          <div class="field"><label>βx Factor</label><input type="number" data-k="betaX" value="${d.betaX}" step="0.05"/></div>
+          <div class="field"><label>βy Factor</label><input type="number" data-k="betaY" value="${d.betaY}" step="0.05"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secLoads')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Axial N (kN)</label><input type="number" data-k="N_kN" value="${d.N_kN}" step="100"/></div>
+          <div class="field"><label>Shear Vx (kN)</label><input type="number" data-k="Vx_kN" value="${d.Vx_kN}" step="10"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Major Mx (kNm)</label><input type="number" data-k="Mx_kNm" value="${d.Mx_kNm}" step="10"/></div>
+          <div class="field"><label>Minor My (kNm)</label><input type="number" data-k="My_kNm" value="${d.My_kNm}" step="10"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secRebar')}</div>
+        <div class="grid-3">
+          <div class="field"><label>Bars on b (nX)</label><input type="number" data-k="nX" value="${d.nX}" min="2" max="8"/></div>
+          <div class="field"><label>Bars on h (nY)</label><input type="number" data-k="nY" value="${d.nY}" min="2" max="8"/></div>
+          <div class="field"><label>Main Ø</label><select data-k="barDia">${selectOptions([16,20,25,32,40], d.barDia, 'T')}</select></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Link Ø</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>Link Spacing</label><input type="number" data-k="linkSpacing" value="${d.linkSpacing}" step="25" min="75"/></div>
+        </div>
+      </div>
+    `;
+  } else if (mod === 'wall') {
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
+          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="grid-3">
+          <div class="field"><label>Thick hw</label><input type="number" data-k="hw" value="${d.hw}" step="25"/></div>
+          <div class="field"><label>Length Lw</label><input type="number" data-k="Lw" value="${d.Lw}" step="200"/></div>
+          <div class="field"><label>Height l0 (m)</label><input type="number" data-k="l0_m" value="${d.l0_m}" step="0.2"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>${t('wallBracing')}</label>
+            <select data-k="bracing">
+              <option value="braced" ${d.bracing === 'braced' ? 'selected' : ''}>${t('braced')}</option>
+              <option value="unbraced" ${d.bracing === 'unbraced' ? 'selected' : ''}>${t('unbraced')}</option>
+            </select>
+          </div>
+          <div class="field"><label>Eff. Height β</label><input type="number" data-k="beta" value="${d.beta}" step="0.05"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secLoads')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Total Axial N (kN)</label><input type="number" data-k="N_kN" value="${d.N_kN}" step="200"/></div>
+          <div class="field"><label>In-Plane M (kNm)</label><input type="number" data-k="Min_kNm" value="${d.Min_kNm}" step="200"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Out-of-Plane (kNm/m)</label><input type="number" data-k="Mout_kNm_m" value="${d.Mout_kNm_m}" step="5"/></div>
+          <div class="field"><label>In-Plane V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="50"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secRebar')} (2 Layers)</div>
+        <div class="grid-2">
+          <div class="field"><label>Vertical Ø (2L)</label><select data-k="vertDia">${selectOptions([10,12,16,20,25,32], d.vertDia, 'T')}</select></div>
+          <div class="field"><label>Vert Spacing (mm)</label><input type="number" data-k="vertSpacing" value="${d.vertSpacing}" step="25" min="75"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Horizontal Ø (2L)</label><select data-k="horizDia">${selectOptions([10,12,16,20,25], d.horizDia, 'T')}</select></div>
+          <div class="field"><label>Horiz Spacing (mm)</label><input type="number" data-k="horizSpacing" value="${d.horizSpacing}" step="25" min="75"/></div>
+        </div>
+      </div>
+    `;
+  } else if (mod === 'punching') {
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Link fyv (MPa)</label><input type="number" data-k="fyv" value="${d.fyv}" step="10"/></div>
+          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Column Location</label>
+            <select data-k="colLocation">
+              <option value="interior" ${d.colLocation === 'interior' ? 'selected' : ''}>Interior (β ≥ 1.15)</option>
+              <option value="edge" ${d.colLocation === 'edge' ? 'selected' : ''}>Edge (β ≥ 1.40)</option>
+              <option value="corner" ${d.colLocation === 'corner' ? 'selected' : ''}>Corner (β ≥ 1.50)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Column Shape</label>
+            <select data-k="colShape">
+              <option value="rect" ${d.colShape === 'rect' ? 'selected' : ''}>Rectangular</option>
+              <option value="circular" ${d.colShape === 'circular' ? 'selected' : ''}>Circular (Øcx)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Slab h (mm)</label><input type="number" data-k="h" value="${d.h}" step="25"/></div>
+          <div class="field"><label>Col cx (mm)</label><input type="number" data-k="cx" value="${d.cx}" step="50"/></div>
+          <div class="field"><label>Col cy (mm)</label><input type="number" data-k="cy" value="${d.cy}" step="50"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secLoads')}</div>
+        <div class="grid-2">
+          <div class="field"><label>Punching Load V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="25"/></div>
+          <div class="field"><label>Moment Mt (kNm)</label><input type="number" data-k="Mt_kNm" value="${d.Mt_kNm}" step="10"/></div>
+        </div>
+        <div class="mini-note">Set Mt = 0 to use simplified HK CoP Cl. 6.1.5.6 β factors (1.15 / 1.40 / 1.50).</div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">Top Slab Steel &amp; Shear Links</div>
+        <div class="grid-2">
+          <div class="field"><label>Top X Bar Ø</label><select data-k="diaX">${selectOptions([12,16,20,25], d.diaX, 'T')}</select></div>
+          <div class="field"><label>Spacing X (mm)</label><input type="number" data-k="spacingX" value="${d.spacingX}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Top Y Bar Ø</label><select data-k="diaY">${selectOptions([12,16,20,25], d.diaY, 'T')}</select></div>
+          <div class="field"><label>Spacing Y (mm)</label><input type="number" data-k="spacingY" value="${d.spacingY}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Punch Link Ø</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>Legs / Perimeter</label><input type="number" data-k="linksPerPerim" value="${d.linksPerPerim}" step="2" min="4"/></div>
+        </div>
+      </div>
+    `;
+  } else if (mod === 'footing') {
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')} &amp; Soil</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
+          <div class="field"><label>Cover (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>q_allow (kPa)</label><input type="number" data-k="qAllow_kPa" value="${d.qAllow_kPa}" step="25"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="grid-3">
+          <div class="field"><label>Lx (m)</label><input type="number" data-k="Lx_m" value="${d.Lx_m}" step="0.2"/></div>
+          <div class="field"><label>Ly (m)</label><input type="number" data-k="Ly_m" value="${d.Ly_m}" step="0.2"/></div>
+          <div class="field"><label>Thick h</label><input type="number" data-k="h" value="${d.h}" step="50"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Col cx</label><input type="number" data-k="cx" value="${d.cx}" step="50"/></div>
+          <div class="field"><label>Col cy</label><input type="number" data-k="cy" value="${d.cy}" step="50"/></div>
+          <div class="field"><label>Soil (m)</label><input type="number" data-k="soilDepth_m" value="${d.soilDepth_m}" step="0.1"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">SLS &amp; ULS Column Actions</div>
+        <div class="grid-3">
+          <div class="field"><label>N_SLS (kN)</label><input type="number" data-k="Nsls_kN" value="${d.Nsls_kN}" step="50"/></div>
+          <div class="field"><label>Mx_SLS</label><input type="number" data-k="Mxsls_kNm" value="${d.Mxsls_kNm}" step="10"/></div>
+          <div class="field"><label>My_SLS</label><input type="number" data-k="Mysls_kNm" value="${d.Mysls_kNm}" step="10"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>N_ULS (kN)</label><input type="number" data-k="Nuls_kN" value="${d.Nuls_kN}" step="50"/></div>
+          <div class="field"><label>Mx_ULS</label><input type="number" data-k="Mxuls_kNm" value="${d.Mxuls_kNm}" step="10"/></div>
+          <div class="field"><label>My_ULS</label><input type="number" data-k="Myuls_kNm" value="${d.Myuls_kNm}" step="10"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">Bottom Footing Rebar Mesh</div>
+        <div class="grid-2">
+          <div class="field"><label>X-Dir Bar Ø</label><select data-k="diaX">${selectOptions([12,16,20,25,32], d.diaX, 'T')}</select></div>
+          <div class="field"><label>Spacing X (mm)</label><input type="number" data-k="spacingX" value="${d.spacingX}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Y-Dir Bar Ø</label><select data-k="diaY">${selectOptions([12,16,20,25,32], d.diaY, 'T')}</select></div>
+          <div class="field"><label>Spacing Y (mm)</label><input type="number" data-k="spacingY" value="${d.spacingY}" step="25"/></div>
+        </div>
+      </div>
+    `;
+  } else {
+    // Staircase
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
+          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">Stair Flight &amp; Landing Geometry</div>
+        <div class="field">
+          <label>Support Condition</label>
+          <select data-k="support">
+            <option value="simple" ${d.support === 'simple' ? 'selected' : ''}>Simply Supported (M = Mss, L/d = 20)</option>
+            <option value="continuous" ${d.support === 'continuous' ? 'selected' : ''}>Continuous Flight (0.8·Mss, L/d = 26)</option>
+          </select>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Waist hw</label><input type="number" data-k="hw" value="${d.hw}" step="25"/></div>
+          <div class="field"><label>Riser R</label><input type="number" data-k="riser" value="${d.riser}" step="5"/></div>
+          <div class="field"><label>Going G</label><input type="number" data-k="going" value="${d.going}" step="10"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Treads (n)</label><input type="number" data-k="nTreads" value="${d.nTreads}" min="2" max="24"/></div>
+          <div class="field"><label>Land 1 (m)</label><input type="number" data-k="Lland1_m" value="${d.Lland1_m}" step="0.1"/></div>
+          <div class="field"><label>Land 2 (m)</label><input type="number" data-k="Lland2_m" value="${d.Lland2_m}" step="0.1"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">Finishes &amp; Imposed Load</div>
+        <div class="grid-2">
+          <div class="field"><label>Finishes (kPa)</label><input type="number" data-k="finishes_kPa" value="${d.finishes_kPa}" step="0.2"/></div>
+          <div class="field"><label>Live Qk (kPa)</label><input type="number" data-k="qk_kPa" value="${d.qk_kPa}" step="0.5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">Waist Slab Reinforcement</div>
+        <div class="grid-2">
+          <div class="field"><label>Main Bar Ø</label><select data-k="diaMain">${selectOptions([10,12,16,20,25], d.diaMain, 'T')}</select></div>
+          <div class="field"><label>Main Spacing</label><input type="number" data-k="spacingMain" value="${d.spacingMain}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Dist. Bar Ø</label><select data-k="diaDist">${selectOptions([10,12,16], d.diaDist, 'T')}</select></div>
+          <div class="field"><label>Dist. Spacing</label><input type="number" data-k="spacingDist" value="${d.spacingDist}" step="25"/></div>
+        </div>
+      </div>
+    `;
+  }
+
+  $('sidebarPanel').innerHTML = `
+    <div class="input-group-card">
+      <div class="input-group-title">${t('secPresets')}</div>
+      <div class="preset-grid">${presetBtns}</div>
+    </div>
+    ${formHtml}
+  `;
+
+  // Bind preset clicks
+  $('sidebarPanel').querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.pidx, 10);
+      state[mod] = { ...PRESETS[mod][idx].data };
+      renderSidebar();
+      recalculateAndRender();
+    });
+  });
+
+  // Bind all inputs/selects
+  $('sidebarPanel').querySelectorAll('[data-k]').forEach(el => {
+    const key = el.dataset.k;
+    const evt = el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(evt, () => {
+      if (el.type === 'number' || (el.tagName === 'SELECT' && !isNaN(Number(el.value)))) {
+        const val = parseFloat(el.value);
+        if (Number.isFinite(val)) state[mod][key] = val;
+      } else {
+        state[mod][key] = el.value;
+      }
+      // Re-render sidebar only if conditional UI sections changed
+      if (key === 'beamType' || key === 'slabType') renderSidebar();
+      recalculateAndRender();
+    });
+  });
+}
+
+// ==================== MAIN CALCULATION & RENDERING ====================
+function recalculateAndRender() {
+  const mod = state.activeModule;
+  const d = state[mod];
+  const now = new Date().toISOString().slice(0, 10);
+  $('printMeta').innerHTML = `Ref: <strong>${d.ref || mod.toUpperCase()}</strong><br/>Date: ${now}`;
+
+  if (mod === 'beam') renderBeamResults(d, checkBeamCoP2013(d));
+  else if (mod === 'slab') renderSlabResults(d, checkSlabCoP2013(d));
+  else if (mod === 'column') renderColumnResults(d, checkColumnCoP2013(d));
+  else if (mod === 'wall') renderWallResults(d, checkWallCoP2013(d));
+  else if (mod === 'punching') renderPunchingResults(d, checkPunchingCoP2013(d));
+  else if (mod === 'footing') renderFootingResults(d, checkFootingCoP2013(d));
+  else renderStairResults(d, checkStairCoP2013(d));
+}
+
+function renderBanner(title, res, kpis) {
+  const pass = res.summary.pass;
+  const uCls = urClass(res.summary.maxUR);
+  $('statusBannerWrap').innerHTML = `
+    <div class="status-banner ${pass ? '' : 'fail'}">
+      <div class="status-left">
+        <div class="status-pill">${pass ? t('statusPass') : t('statusFail')}</div>
+        <div>
+          <div class="status-title">${title}</div>
+          <div class="status-sub">${t('governingCheck')}: <strong class="mono">${res.summary.governingCheck}</strong></div>
+        </div>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-item">
+          <div class="kpi-label">${t('maxRatio')}</div>
+          <div class="kpi-val ${uCls}">${res.summary.maxUR > 9.9 ? '>999%' : (res.summary.maxUR * 100).toFixed(1) + '%'}</div>
+        </div>
+        ${kpis.map(([lbl, val]) => `
+          <div class="kpi-item">
+            <div class="kpi-label">${lbl}</div>
+            <div class="kpi-val">${val}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// -------------------- BEAM VIEW --------------------
+function renderBeamResults(d, res) {
+  const g = res.geometry, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing;
+  renderBanner(
+    `${d.ref} — ${g.bw}×${g.h}${g.beamType === 'flanged' ? ` (bf=${g.bf})` : ''} C${d.fcu}`,
+    res,
+    [['Eff. Depth d', `${g.d} mm`], ['Bot Steel', `${d.nBot}T${d.diaBot}`], ['Links', `${d.linkLegs}L-T${d.linkDia}@${d.linkSpacing}`]]
+  );
+
+  const summaryBoxes = [
+    ['Mode', fl.mode.split('(')[0].trim(), ''],
+    ['K / K\'', `${fl.K} / ${fl.kPrime}`, ''],
+    ['Lever Arm z', fl.z, `mm (${fl.zOverD}d)`],
+    ['As,req / prov', `${fl.AsDesignReq} / ${fl.AsProv}`, 'mm²'],
+    ['As\',req / prov', `${fl.AsPrimeReq} / ${fl.AsPrimeProv}`, 'mm²'],
+    ['Suggested Bot', fl.suggestedBot, ''],
+    ['Shear v / vc', `${sh.v} / ${sh.vc}`, 'MPa'],
+    ['L/d Actual / Allow', `${df.actualSpanDepth} / ${df.allowSpanDepth}`, ''],
+    ['Tension Ratio ρ', `${fl.rhoBotPct}%`, '(0.13–4%)']
+  ];
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('cadTitle')}</h2><span class="clause-tag">C${d.fcu} / T${d.fy}</span></div>
+      ${renderBeamSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Cl. 6.1.2</span></div>
+      <div class="props-grid">
+        ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Flexural Capacity (Bending)</h3><div class="check-clause">Cl. 6.1.2.4 — λs=${res.material.lambdaS}, K'=${fl.kPrime}</div></div>${badgeHtml(fl.pass)}</div>
+      ${urBarHtml(fl.ur)}
+      <table class="calc-table">
+        <tr><td>Moment Factor K = M / (b·d²·fcu)</td><td>${fl.K} (K' = ${fl.kPrime})</td></tr>
+        <tr><td>Neutral Axis Depth x / Stress Block s</td><td>${fl.x} mm (${fl.xOverD}d) / ${fl.sDepth} mm</td></tr>
+        <tr><td>Tension Steel As,req / As,min / As,prov</td><td>${fl.AsReq} / ${fl.AsMin} / <strong>${fl.AsProv} mm²</strong></td></tr>
+        <tr><td>Comp. Steel As',req / As',prov</td><td>${fl.AsPrimeReq} / <strong>${fl.AsPrimeProv} mm²</strong></td></tr>
+      </table>
+      <div class="calc-note">${fl.mode}. Suggested economical bars: <strong>${fl.suggestedBot}</strong> (bot), <strong>${fl.suggestedTop}</strong> (top).</div>
+    </div>
+
+    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Shear Capacity &amp; Links</h3><div class="check-clause">Cl. 6.1.2.5 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Design Shear Stress v = V / (bw·d)</td><td>${sh.v} N/mm² (vmax = ${sh.vMax})</td></tr>
+        <tr><td>Concrete Shear Stress vc (Table 6.3)</td><td>${sh.vc} N/mm²</td></tr>
+        <tr><td>Links Asv/sv Required / Provided</td><td>${sh.AsvSvReq} / <strong>${sh.AsvSvProv} mm²/mm</strong></td></tr>
+        <tr><td>Link Spacing Provided / Max (0.75d)</td><td>${sh.linkSpacing} / ${sh.maxLinkSpacing} mm</td></tr>
+      </table>
+      <div class="calc-note">${sh.regime}</div>
+    </div>
+
+    <div class="check-card ${df.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Deflection Control (Span/Depth)</h3><div class="check-clause">Section 7.3 — Tables 7.3, 7.4 &amp; 7.5</div></div>${badgeHtml(df.pass)}</div>
+      ${urBarHtml(df.ur)}
+      <table class="calc-table">
+        <tr><td>Basic L/d Ratio (Table 7.3)</td><td>${df.basicRatio}</td></tr>
+        <tr><td>Service Steel Stress fs (Table 7.4)</td><td>${df.fs} N/mm² (M/bd² = ${df.M_bd2})</td></tr>
+        <tr><td>Mod. Factors Mft (Tension) / Mfc (Comp)</td><td>${df.Mft} / ${df.Mfc}</td></tr>
+        <tr><td>Actual L/d vs Allowable L/d</td><td>${df.actualSpanDepth} vs <strong>${df.allowSpanDepth}</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Crack Control &amp; Bar Spacing</h3><div class="check-clause">Section 7.2 &amp; Cl. 9.2</div></div>${badgeHtml(dt.pass)}</div>
+      <table class="calc-table">
+        <tr><td>Single-Layer Clear Spacing</td><td>${dt.clearSpacing} mm</td></tr>
+        <tr><td>Min Clear Spacing (Congestion)</td><td>≥ ${dt.minClearSpacing} mm</td></tr>
+        <tr><td>Max Clear Spacing (Crack Control)</td><td>≤ ${dt.maxCrackSpacing} mm</td></tr>
+      </table>
+      ${dt.spacingCongested
+        ? `<div class="calc-note fail">Congested single layer (${dt.clearSpacing} mm < ${dt.minClearSpacing} mm) — arrange bars in 2 layers or increase bw.</div>`
+        : dt.spacingTooWide
+        ? `<div class="calc-note warn">Clear spacing exceeds crack control limit (${dt.maxCrackSpacing} mm) — add more smaller bars.</div>`
+        : `<div class="calc-note">Bar arrangement satisfies HK CoP Concrete 2013 minimum &amp; crack control spacing limits.</div>`
+      }
+    </div>
+  `;
+}
+
+// -------------------- SLAB VIEW --------------------
+function renderSlabResults(d, res) {
+  const g = res.geometry, ld = res.loading, fx = res.flexure.x, fyRes = res.flexure.y, sh = res.shear, df = res.deflection, dt = res.detailing;
+  renderBanner(
+    `${d.ref} — h=${g.h}mm (${g.slabType === 'two_way' ? 'Two-Way' : 'One-Way'}) C${d.fcu}`,
+    res,
+    [['Factored n', `${ld.n_kPa} kPa`], ['Short X', `T${d.diaX}-${d.spacingX}`], ['Long Y', `T${d.diaY}-${d.spacingY}`]]
+  );
+
+  const summaryBoxes = [
+    ['ly / lx Ratio', g.aspectRatio, g.slabType === 'two_way' ? 'Two-Way' : 'One-Way'],
+    ['Eff. Depth dx / dy', `${g.dx} / ${g.dy}`, 'mm'],
+    ['Design UDL n', ld.n_kPa, 'kN/m²'],
+    ['Msx (+ / −)', `${ld.MsxPos} / ${ld.MsxNeg}`, 'kNm/m'],
+    ['Msy (+ / −)', `${ld.MsyPos} / ${ld.MsyNeg}`, 'kNm/m'],
+    ['Edge Shear Vx', ld.Vx_kN_m, 'kN/m'],
+    ['Suggested X', fx.suggested, ''],
+    ['Suggested Y', fyRes.suggested, ''],
+    ['L/d Actual / Allow', `${df.actualSpanDepth} / ${df.allowSpanDepth}`, '']
+  ];
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('cadTitle')}</h2><span class="clause-tag">h = ${g.h} mm</span></div>
+      ${renderSlabSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Table 6.6</span></div>
+      <div class="props-grid">
+        ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card ${fx.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Short-Span Flexure (X-Direction)</h3><div class="check-clause">Cl. 6.1.2.4 &amp; Table 6.6 (βsx+=${ld.betaSxPos}, βsx−=${ld.betaSxNeg})</div></div>${badgeHtml(fx.pass)}</div>
+      ${urBarHtml(fx.ur)}
+      <table class="calc-table">
+        <tr><td>Governing Moment Msx</td><td>${fx.Mgov} kNm/m (K = ${fx.K})</td></tr>
+        <tr><td>Lever Arm zx (dx = ${g.dx} mm)</td><td>${fx.z} mm</td></tr>
+        <tr><td>As,req / As,min / As,prov</td><td>${fx.AsReq} / ${res.flexure.AsMin} / <strong>${fx.AsProv} mm²/m</strong></td></tr>
+      </table>
+      <div class="calc-note">Recommended short-span mesh: <strong>${fx.suggested}</strong></div>
+    </div>
+
+    <div class="check-card ${fyRes.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Long-Span / Distribution Steel (Y)</h3><div class="check-clause">Cl. 6.1.2.4 &amp; Cl. 9.3 (βsy+=${ld.betaSyPos}, βsy−=${ld.betaSyNeg})</div></div>${badgeHtml(fyRes.pass)}</div>
+      ${urBarHtml(fyRes.ur)}
+      <table class="calc-table">
+        <tr><td>Governing Moment Msy</td><td>${fyRes.Mgov} kNm/m (K = ${fyRes.K})</td></tr>
+        <tr><td>Inner Layer Eff. Depth dy / zy</td><td>${g.dy} mm / ${fyRes.z} mm</td></tr>
+        <tr><td>As,req / As,min / As,prov</td><td>${fyRes.AsReq} / ${res.flexure.AsMin} / <strong>${fyRes.AsProv} mm²/m</strong></td></tr>
+      </table>
+      <div class="calc-note">Recommended long-span / distribution: <strong>${fyRes.suggested}</strong></div>
+    </div>
+
+    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Solid Slab Shear (No Links)</h3><div class="check-clause">Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Design Edge Shear Vx</td><td>${ld.Vx_kN_m} kN/m</td></tr>
+        <tr><td>Design Shear Stress v = Vx / (1000·dx)</td><td>${sh.v} N/mm²</td></tr>
+        <tr><td>Concrete Capacity vc (Table 6.3)</td><td><strong>${sh.vc} N/mm²</strong> (vmax=${sh.vMax})</td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${df.pass && dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Deflection &amp; Spacing Limits</h3><div class="check-clause">Tables 7.3–7.4 &amp; Cl. 9.3.1.1</div></div>${badgeHtml(df.pass && dt.pass)}</div>
+      ${urBarHtml(df.ur)}
+      <table class="calc-table">
+        <tr><td>Basic L/d × Mft (${df.basicRatio} × ${df.Mft})</td><td>Allowable = <strong>${df.allowSpanDepth}</strong></td></tr>
+        <tr><td>Actual lx / dx</td><td>${df.actualSpanDepth} (fs = ${df.fs} MPa)</td></tr>
+        <tr><td>Spacing X / Y vs Max Limits</td><td>${dt.spacingX}/${dt.maxSpacingMain} mm &amp; ${dt.spacingY}/${dt.maxSpacingSec} mm</td></tr>
+      </table>
+    </div>
+  `;
+}
+
+// -------------------- COLUMN VIEW --------------------
+function renderColumnResults(d, res) {
+  const g = res.geometry, sl = res.slenderness, bx = res.biaxial, sh = res.shear, dt = res.detailing;
+  renderBanner(
+    `${d.ref} — ${g.b}×${g.h} C${d.fcu} (${sl.isSlender ? 'Slender' : 'Short'} ${g.bracing})`,
+    res,
+    [['Main Steel', `${res.rebar.totalBars}T${d.barDia} (${res.rebar.rhoPct}%)`], ['Ncap (Short)', `${Math.round(bx.Ncap_kN)} kN`], ['Biaxial Meq', `${bx.Meq_kNm} kNm`]]
+  );
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('cadTitle')}</h2><span class="clause-tag">${res.rebar.totalBars}T${d.barDia} (ρ=${res.rebar.rhoPct}%)</span></div>
+      ${renderColumnSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('nmChartTitle')}</h2><span class="clause-tag">${bx.biaxialAxis}</span></div>
+      ${renderNMChartSVG(bx.activeEnv, bx.N_kN, bx.Meq_kNm, bx.biaxialAxis, bx.pass)}
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Slenderness &amp; Additional Moments</h3><div class="check-clause">Cl. 6.2.1.1 &amp; Cl. 6.2.1.3</div></div><span class="badge ${sl.isSlender ? 'badge-warn' : 'badge-info'}">${sl.isSlender ? 'SLENDER' : 'SHORT'}</span></div>
+      <table class="calc-table">
+        <tr><td>Slenderness lex/h &amp; ley/b (Limit ≤ ${sl.shortLimit})</td><td>${sl.slendX} &amp; ${sl.slendY}</td></tr>
+        <tr><td>Additional Slender Moments Madd,x / Madd,y</td><td>${sl.MaddX_kNm} / ${sl.MaddY_kNm} kNm (K=${sl.Kx}/${sl.Ky})</td></tr>
+        <tr><td>Min Eccentricity Moments Mmin,x / Mmin,y</td><td>${sl.MminX_kNm} / ${sl.MminY_kNm} kNm</td></tr>
+        <tr><td>Total Design Moments Mdes,x / Mdes,y</td><td><strong>${sl.MdesX} / ${sl.MdesY} kNm</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${bx.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Biaxial N–M Capacity Check</h3><div class="check-clause">Cl. 6.2.1.4 &amp; Table 6.11 (Exact Strain Compatibility)</div></div>${badgeHtml(bx.pass)}</div>
+      ${urBarHtml(bx.ur)}
+      <table class="calc-table">
+        <tr><td>Applied Axial N vs Ncap (0.4fcu·Ac+0.75fy·Asc)</td><td>${bx.N_kN} / ${bx.Ncap_kN} kN (Nuz=${bx.Nuz_kN})</td></tr>
+        <tr><td>Table 6.11 Biaxial Factor β</td><td>${bx.betaBiax} (Axis: ${bx.biaxialAxis})</td></tr>
+        <tr><td>Equivalent Uniaxial Moment Meq</td><td>${bx.Meq_kNm} kNm</td></tr>
+        <tr><td>Section Moment Capacity Mcap(N)</td><td><strong>${bx.Mcap_kNm} kNm</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Column Shear (Axial Enhanced)</h3><div class="check-clause">Cl. 6.2.1.5 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Design Shear Stress v (vmax = ${sh.vMax})</td><td>${sh.v} N/mm²</td></tr>
+        <tr><td>Base vc → Enhanced vc' (Axial Comp.)</td><td>${sh.vcBase} → <strong>${sh.vcPrime} N/mm²</strong></td></tr>
+        <tr><td>Links Asv/sv Required / Provided</td><td>${sh.AsvSvReq} / ${sh.AsvSvProv} mm²/mm</td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. HK CoP 2013 Column Detailing</h3><div class="check-clause">Clause 9.5 (HK 0.8% Min Steel Rule)</div></div>${badgeHtml(dt.pass)}</div>
+      <table class="calc-table">
+        <tr><td>Longitudinal Steel Ratio ρ (0.8% – 4.0%)</td><td><strong>${res.rebar.rhoPct}%</strong> (Asc = ${res.rebar.Asc} mm²)</td></tr>
+        <tr><td>Link Diameter Provided / Min</td><td>T${d.linkDia} / ≥ T${dt.minLinkDia}</td></tr>
+        <tr><td>Link Spacing Provided / Max</td><td>${d.linkSpacing} / ≤ ${dt.maxLinkSp} mm</td></tr>
+      </table>
+      ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>` : `<div class="calc-note">Satisfies HK BD CoP Concrete 2013 Clause 9.5 column detailing requirements.</div>`}
+    </div>
+  `;
+}
+
+// -------------------- WALL VIEW --------------------
+function renderWallResults(d, res) {
+  const g = res.geometry, sl = res.slenderness, ip = res.inPlane, op = res.outOfPlane, sh = res.shear, dt = res.detailing;
+  renderBanner(
+    `${d.ref} — ${g.hw}×${g.Lw} C${d.fcu} (${sl.isSlender ? 'Slender' : 'Stocky'} ${g.bracing})`,
+    res,
+    [['Vert Steel', `2L-T${d.vertDia}-${d.vertSpacing} (${res.rebar.rhoVertPct}%)`], ['Horiz Steel', `2L-T${d.horizDia}-${d.horizSpacing} (${res.rebar.rhoHorizPct}%)`], ['le / hw', `${sl.slenderness}`]]
+  );
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('cadTitle')} (Plan)</h2><span class="clause-tag">hw=${g.hw} × Lw=${g.Lw}</span></div>
+      ${renderWallSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">In-Plane ${t('nmChartTitle')}</h2><span class="clause-tag">Distributed 2L Bars</span></div>
+      ${renderNMChartSVG(ip.envIn, ip.N_kN, ip.Min_kNm, 'In-Plane M', ip.pass)}
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card ${ip.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. In-Plane Axial + Bending (N, M)</h3><div class="check-clause">Cl. 6.2.2 (Exact Multi-Bar Strain Compatibility)</div></div>${badgeHtml(ip.pass)}</div>
+      ${urBarHtml(ip.ur)}
+      <table class="calc-table">
+        <tr><td>Applied Axial Load N (Nuz = ${ip.Nuz_kN} kN)</td><td>${ip.N_kN} kN</td></tr>
+        <tr><td>Applied In-Plane Moment M_in</td><td>${ip.Min_kNm} kNm</td></tr>
+        <tr><td>In-Plane Moment Capacity Mcap(N)</td><td><strong>${ip.McapIn_kNm} kNm</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${op.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Out-of-Plane Axial + Bending</h3><div class="check-clause">Cl. 6.2.2.3 &amp; 6.2.2.4 (le/hw = ${sl.slenderness} — ${sl.isSlender ? 'Slender' : 'Stocky'})</div></div>${badgeHtml(op.pass)}</div>
+      ${urBarHtml(op.ur)}
+      <table class="calc-table">
+        <tr><td>Axial Load per Meter nw (Simple Cap ${op.nwSimpleCap_kN_m})</td><td>${op.Nw_kN_m} kN/m</td></tr>
+        <tr><td>Slender Add. / Min Ecc. Moment</td><td>${op.MaddOut_kNm_m} / ${op.MminOut_kNm_m} kNm/m</td></tr>
+        <tr><td>Design M_out vs Capacity Mcap,out</td><td>${op.MdesOut_kNm_m} / <strong>${op.McapOut_kNm_m} kNm/m</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. In-Plane Horizontal Shear</h3><div class="check-clause">Cl. 6.1.2.5 (d_eff = 0.8·Lw)</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Shear Stress v (vmax = ${sh.vMax})</td><td>${sh.v} N/mm²</td></tr>
+        <tr><td>Enhanced Concrete Shear vc,wall</td><td>${sh.vcWall} N/mm²</td></tr>
+        <tr><td>Horiz Steel Ash/sh Req / Prov</td><td>${sh.AshSvReq} / <strong>${sh.AshSvProv} mm²/mm</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. HK Wall Detailing &amp; Slenderness</h3><div class="check-clause">Clause 9.6 &amp; Cl. 6.2.2.1</div></div>${badgeHtml(dt.pass, dt.needsLinks)}</div>
+      <table class="calc-table">
+        <tr><td>Vertical Steel ρv (0.40% – 4.00%)</td><td><strong>${res.rebar.rhoVertPct}%</strong> (${res.rebar.AscPerM} mm²/m)</td></tr>
+        <tr><td>Horizontal Steel ρh (≥ 0.25%)</td><td><strong>${res.rebar.rhoHorizPct}%</strong> (${res.rebar.AshPerM} mm²/m)</td></tr>
+        <tr><td>Slenderness le/hw (Max ≤ ${sl.maxSlendLimit})</td><td>${sl.slenderness} (Max Sp ≤ ${dt.maxBarSp} mm)</td></tr>
+      </table>
+      ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>`
+        : dt.needsLinks ? `<div class="calc-note warn">ρv > 2.0%: Provide transverse links through wall thickness per Clause 9.6.4.</div>`
+        : `<div class="calc-note">Satisfies HK BD CoP Concrete 2013 Clause 9.6 wall detailing limits.</div>`
+      }
+    </div>
+  `;
+}
+
+// -------------------- PUNCHING SHEAR VIEW --------------------
+function renderPunchingResults(d, res) {
+  const g = res.geometry, f = res.forces, fa = res.face, p1 = res.perimeter1;
+  renderBanner(
+    `${d.ref} — Slab h=${g.h}mm, ${g.colLocation} ${g.colShape === 'circular' ? `Ø${g.cx}` : `${g.cx}×${g.cy}`} C${d.fcu}`,
+    res,
+    [['Veff (β·V)', `${f.Veff_kN} kN (β=${f.beta})`], ['v1 / vc', `${p1.v1} / ${p1.vc} MPa`], ['Link Rings', p1.needsLinks ? `${p1.totalReinforcedPerimeters} rings` : 'None Req.']]
+  );
+
+  const summaryBoxes = [
+    ['Avg Eff. Depth d', g.d, 'mm'],
+    ['Avg Top Steel ρ', `${g.rhoAvg}%`, '(√(ρx·ρy))'],
+    ['Face Perim u0', g.u0, 'mm'],
+    ['Crit. Perim u1', g.u1, 'mm (at 1.5d)'],
+    ['Face Shear v0', fa.v0, `MPa (≤${fa.vMax})`],
+    ['Crit. Shear v1', p1.v1, `MPa (vc=${p1.vc})`],
+    ['2·vc Limit', p1.twoVc, 'MPa'],
+    ['ΣAsv Req / Prov', `${p1.AsvReq1} / ${p1.AsvProvPerPerim}`, 'mm²/ring'],
+    ['Reinforced Rings', p1.totalReinforcedPerimeters, p1.needsLinks ? '@ 0.75d' : 'Not Req.']
+  ];
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Punching Perimeters (Plan)</h2><span class="clause-tag">Cl. 6.1.5</span></div>
+      ${renderPunchingSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Cl. 6.1.5</span></div>
+      <div class="props-grid">
+        ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  const outerRows = p1.outerPerimeters.length
+    ? p1.outerPerimeters.map(o => `<tr><td>Outer Ring +${o.step} (${o.distFromFace_d}d, u=${o.u_mm}mm)</td><td>v = ${o.v} MPa → <strong>${o.needsReinf ? 'Links Req.' : 'OK (≤ vc)'}</strong></td></tr>`).join('')
+    : `<tr><td>Outer Perimeters</td><td>No outer shear link rings required.</td></tr>`;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card ${fa.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Column Face Shear Stress</h3><div class="check-clause">Cl. 6.1.5.7(b) — v0 ≤ min(0.8√fcu, 7.0)</div></div>${badgeHtml(fa.pass)}</div>
+      ${urBarHtml(fa.ur)}
+      <table class="calc-table">
+        <tr><td>Effective Load Veff = β · V</td><td>${f.beta} × ${f.V_kN} = <strong>${f.Veff_kN} kN</strong></td></tr>
+        <tr><td>Column Face Perimeter u0</td><td>${g.u0} mm (d = ${g.d} mm)</td></tr>
+        <tr><td>Face Stress v0 vs Maximum vmax</td><td>${fa.v0} vs <strong>${fa.vMax} N/mm²</strong></td></tr>
+      </table>
+      <div class="calc-note">${f.betaNote}</div>
+    </div>
+
+    <div class="check-card ${p1.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Basic Perimeter u1 (1.5d) &amp; Links</h3><div class="check-clause">Cl. 6.1.5.6 &amp; Cl. 6.1.5.7</div></div>${badgeHtml(p1.pass)}</div>
+      ${urBarHtml(p1.ur)}
+      <table class="calc-table">
+        <tr><td>Critical Stress v1 vs vc / 2·vc</td><td>${p1.v1} vs ${p1.vc} / ${p1.twoVc} N/mm²</td></tr>
+        <tr><td>Required Links ΣAsv per Perimeter</td><td>${p1.AsvReq1} mm²</td></tr>
+        <tr><td>Provided (${d.linksPerPerim}-T${d.linkDia}) per Ring</td><td><strong>${p1.AsvProvPerPerim} mm²</strong></td></tr>
+      </table>
+      <div class="calc-note ${p1.exceeds2vc || p1.thinSlabWarn ? 'fail' : ''}">${p1.thinSlabWarn ? 'Slab thickness h < 200 mm: Punching shear links are not permitted (Cl. 6.1.5.7). ' : ''}${p1.linkFormula}</div>
+    </div>
+
+    <div class="check-card" style="grid-column: 1 / -1;">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Successive Outer Control Perimeters (Spaced at 0.75d)</h3><div class="check-clause">Cl. 6.1.5.7 — Inner links at 0.5d &amp; 1.25d, outer rings at 0.75d intervals until v ≤ vc</div></div><span class="badge badge-info">${p1.totalReinforcedPerimeters} Rings</span></div>
+      <table class="calc-table">${outerRows}</table>
+    </div>
+  `;
+}
+
+// -------------------- PAD FOOTING VIEW --------------------
+function renderFootingResults(d, res) {
+  const g = res.geometry, br = res.bearing, fl = res.flexure, ow = res.oneWayShear, pn = res.punching;
+  renderBanner(
+    `${d.ref} — ${g.Lx_m}m × ${g.Ly_m}m × ${g.h}mm C${d.fcu}`,
+    res,
+    [['qmax (SLS)', `${br.qMax_sls}/${br.qAllow_kPa} kPa`], ['Mesh X/Y', `T${d.diaX}-${d.spacingX} / T${d.diaY}-${d.spacingY}`], ['Punch v1/vc', `${pn.v1}/${pn.vcPunch} MPa`]]
+  );
+
+  const summaryBoxes = [
+    ['Self-Weight + Soil', g.Wself_kN, 'kN'],
+    ['SLS qmax / qmin', `${br.qMax_sls} / ${br.qMin_sls}`, 'kPa'],
+    ['ULS Peak qu', br.qu_peak, 'kPa'],
+    ['Eff. Depth dx / dy', `${g.dx} / ${g.dy}`, 'mm'],
+    ['Face Moment Mx / My', `${fl.MxFace} / ${fl.MyFace}`, 'kNm/m'],
+    ['As,prov X / Y', `${fl.flexX.AsProv} / ${fl.flexY.AsProv}`, 'mm²/m'],
+    ['1-Way Shear vx / vy', `${ow.v1x} / ${ow.v1y}`, 'MPa'],
+    ['Punch Face v0', pn.v0, `MPa (≤${pn.vMax})`],
+    ['Punch 1.5d v1', pn.v1, `MPa (≤${pn.vcPunch})`]
+  ];
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Footing Elevation &amp; Plan</h2><span class="clause-tag">Cl. 6.7</span></div>
+      ${renderFootingSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Cl. 6.7</span></div>
+      <div class="props-grid">
+        ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card ${br.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. SLS Bearing Pressure &amp; Uplift</h3><div class="check-clause">Geotechnical Serviceability Check</div></div>${badgeHtml(br.pass)}</div>
+      ${urBarHtml(br.ur)}
+      <table class="calc-table">
+        <tr><td>Footing + Backfill Self-Weight</td><td>${g.Wself_kN} kN (avg ${br.qAvg_sls} kPa)</td></tr>
+        <tr><td>Maximum Bearing Pressure qmax</td><td><strong>${br.qMax_sls} kPa</strong> (≤ ${br.qAllow_kPa} kPa)</td></tr>
+        <tr><td>Minimum Pressure qmin (Uplift Check)</td><td>${br.qMin_sls} kPa (${br.hasUplift ? 'UPLIFT!' : 'No Tension'})</td></tr>
+      </table>
+      ${br.hasUplift ? `<div class="calc-note fail">Base tension/uplift detected (qmin < 0). Increase footing dimensions Lx / Ly.</div>` : ''}
+    </div>
+
+    <div class="check-card ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. ULS Flexure at Column Face (X &amp; Y)</h3><div class="check-clause">Cl. 6.7.2 &amp; Cl. 6.1.2.4 (As,min = ${fl.AsMin} mm²/m)</div></div>${badgeHtml(fl.pass)}</div>
+      ${urBarHtml(fl.ur)}
+      <table class="calc-table">
+        <tr><td>X-Dir: Mx = ${fl.MxFace} kNm/m → As,req / prov</td><td>${fl.flexX.AsDesign} / <strong>${fl.flexX.AsProv} mm²/m</strong></td></tr>
+        <tr><td>Y-Dir: My = ${fl.MyFace} kNm/m → As,req / prov</td><td>${fl.flexY.AsDesign} / <strong>${fl.flexY.AsProv} mm²/m</strong></td></tr>
+        <tr><td>Suggested Economical X / Y</td><td>${fl.flexX.suggested.split(' ')[0]} / ${fl.flexY.suggested.split(' ')[0]}</td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${ow.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. One-Way Beam Shear (at 1.0d)</h3><div class="check-clause">Cl. 6.7.3 &amp; Table 6.3</div></div>${badgeHtml(ow.pass)}</div>
+      ${urBarHtml(ow.ur)}
+      <table class="calc-table">
+        <tr><td>X-Dir Shear at 1.0dx: v1x vs vc</td><td>${ow.v1x} vs <strong>${ow.vcX} N/mm²</strong> (V=${ow.V1x_kN_m} kN/m)</td></tr>
+        <tr><td>Y-Dir Shear at 1.0dy: v1y vs vc</td><td>${ow.v1y} vs <strong>${ow.vcY} N/mm²</strong> (V=${ow.V1y_kN_m} kN/m)</td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${pn.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Two-Way Punching Shear (Face &amp; 1.5d)</h3><div class="check-clause">Cl. 6.7.3 &amp; Cl. 6.1.5</div></div>${badgeHtml(pn.pass)}</div>
+      ${urBarHtml(pn.ur)}
+      <table class="calc-table">
+        <tr><td>Column Face (u0=${pn.u0}mm): v0 vs vmax</td><td>${pn.v0} vs <strong>${pn.vMax} N/mm²</strong></td></tr>
+        <tr><td>1.5d Perimeter (u1=${pn.u1}mm): Net Vpunch</td><td>${pn.Vpunch_kN} kN (A_in = ${pn.A_inside_m2} m²)</td></tr>
+        <tr><td>1.5d Shear Stress v1 vs vc</td><td>${pn.v1} vs <strong>${pn.vcPunch} N/mm²</strong></td></tr>
+      </table>
+      ${pn.outsideFtg ? `<div class="calc-note">1.5d perimeter lies outside footing boundary — punching at 1.5d does not govern.</div>` : ''}
+    </div>
+  `;
+}
+
+// -------------------- RC STAIRCASE VIEW --------------------
+function renderStairResults(d, res) {
+  const g = res.geometry, ld = res.loading, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing;
+  renderBanner(
+    `${d.ref} — Waist hw=${g.hw}mm, Leff=${g.Leff_m}m C${d.fcu}`,
+    res,
+    [['Slope θ', `${g.slopeDeg}° (${g.nTreads}T)`], ['Main Steel', `T${d.diaMain}-${d.spacingMain}`], ['Cl. 6.6.2.1', df.stairBonus > 1 ? '+15% L/d Bonus' : 'Flight < 60%']]
+  );
+
+  const summaryBoxes = [
+    ['Effective Span Leff', g.Leff_m, 'm'],
+    ['Flight Length / %', `${g.Lflight_m} m`, `(${g.flightPct}%)`],
+    ['Eff. Depth d', g.d, 'mm'],
+    ['Flight ULS Load', ld.nFlight_kPa, 'kN/m²'],
+    ['Landing ULS Load', ld.nLand_kPa, 'kN/m²'],
+    ['Design Moment M', ld.Mdes_kNm_m, 'kNm/m'],
+    ['Max Shear Vmax', ld.Vmax_kN_m, 'kN/m'],
+    ['Suggested Main', fl.suggestedMain, ''],
+    ['L/d Actual / Allow', `${df.actualSpanDepth} / ${df.allowSpanDepth}`, '']
+  ];
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Staircase Elevation (CAD)</h2><span class="clause-tag">Cl. 6.6</span></div>
+      ${renderStairSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Cl. 6.6</span></div>
+      <div class="props-grid">
+        ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Sloped Staircase Loading</h3><div class="check-clause">HK CoP Dead &amp; Imposed Loads (1.4Gk + 1.6Qk)</div></div><span class="badge badge-info">θ = ${g.slopeDeg}°</span></div>
+      <table class="calc-table">
+        <tr><td>Sloped Waist Concrete (24.5·hw/cosθ)</td><td>${ld.wWaist_kPa} kN/m²</td></tr>
+        <tr><td>Triangular Steps (24.5·R/2)</td><td>${ld.wSteps_kPa} kN/m²</td></tr>
+        <tr><td>Flight Dead Gk / Factored n_flight</td><td>${ld.gkFlight_kPa} / <strong>${ld.nFlight_kPa} kN/m²</strong></td></tr>
+        <tr><td>Landing Dead Gk / Factored n_land</td><td>${ld.gkLand_kPa} / <strong>${ld.nLand_kPa} kN/m²</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Waist Slab Flexure &amp; Distribution</h3><div class="check-clause">Cl. 6.1.2.4 &amp; Table 9.1 (As,min = ${fl.AsMin} mm²/m)</div></div>${badgeHtml(fl.pass)}</div>
+      ${urBarHtml(fl.ur)}
+      <table class="calc-table">
+        <tr><td>Design Moment Mdes (Mss = ${ld.Mss_kNm_m})</td><td><strong>${ld.Mdes_kNm_m} kNm/m</strong> (K=${fl.K})</td></tr>
+        <tr><td>Main Steel As,req / As,prov (T${d.diaMain}-${d.spacingMain})</td><td>${fl.AsDesignMain} / <strong>${fl.AsProvMain} mm²/m</strong></td></tr>
+        <tr><td>Dist. Steel As,min / As,prov (T${d.diaDist}-${d.spacingDist})</td><td>${fl.AsMin} / <strong>${fl.AsProvDist} mm²/m</strong></td></tr>
+      </table>
+      <div class="calc-note">Economical suggestion: Main <strong>${fl.suggestedMain}</strong>, Dist. <strong>${fl.suggestedDist}</strong>.</div>
+    </div>
+
+    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Waist Slab Shear (No Links)</h3><div class="check-clause">Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Maximum End Shear Vmax</td><td>${ld.Vmax_kN_m} kN/m</td></tr>
+        <tr><td>Shear Stress v vs Concrete Capacity vc</td><td>${sh.v} vs <strong>${sh.vc} N/mm²</strong></td></tr>
+      </table>
+    </div>
+
+    <div class="check-card ${df.pass && dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Deflection &amp; Spacing Check</h3><div class="check-clause">Cl. 6.6.2.1 &amp; Tables 7.3–7.4</div></div>${badgeHtml(df.pass && dt.pass)}</div>
+      ${urBarHtml(df.ur)}
+      <table class="calc-table">
+        <tr><td>Basic L/d × Mft × Stair Factor</td><td>${df.basicRatio} × ${df.Mft} × <strong>${df.stairBonus}</strong> = <strong>${df.allowSpanDepth}</strong></td></tr>
+        <tr><td>Actual Span/Depth Leff / d</td><td>${df.actualSpanDepth} (fs = ${df.fs} MPa)</td></tr>
+        <tr><td>Main / Dist. Spacing vs Max</td><td>${dt.spacingMain}/${dt.maxMainSp} &amp; ${dt.spacingDist}/${dt.maxDistSp} mm</td></tr>
+      </table>
+      <div class="calc-note">${df.stairBonus > 1 ? 'Flight occupies ≥ 60% of span: +15% permissible L/d enhancement applied per Cl. 6.6.2.1.' : 'Flight occupies < 60% of span: standard slab L/d applies (no +15% Cl. 6.6.2.1 bonus).'}</div>
+    </div>
+  `;
+}
+
+init();
