@@ -739,9 +739,9 @@ function renderBanner(title, res, kpis) {
   `;
 }
 
-// -------------------- BEAM VIEW --------------------
+// -------------------- BEAM VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderBeamResults(d, res) {
-  const g = res.geometry, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing;
+  const g = res.geometry, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
     `${d.ref} — ${g.bw}×${g.h}${g.beamType === 'flanged' ? ` (bf=${g.bf})` : ''} C${d.fcu}`,
     res,
@@ -757,7 +757,7 @@ function renderBeamResults(d, res) {
     ['Suggested Bot', fl.suggestedBot, ''],
     ['Shear v / vc', `${sh.v} / ${sh.vc}`, 'MPa'],
     ['L/d Actual / Allow', `${df.actualSpanDepth} / ${df.allowSpanDepth}`, ''],
-    ['Tension Ratio ρ', `${fl.rhoBotPct}%`, '(0.13–4%)']
+    ['Anchorage lbd', dt.lbdBot_mm, `mm (${Math.round(dt.lbdBot_mm / d.diaBot)}Ø)`]
   ];
 
   $('overviewGrid').innerHTML = `
@@ -770,12 +770,20 @@ function renderBeamResults(d, res) {
       <div class="props-grid">
         ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
       </div>
+      <div class="print-only-block" style="margin-top:10px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Cover</strong></td><td>fcu = C${d.fcu}, fy = ${d.fy} MPa, fyv = ${d.fyv} MPa, cover = ${d.cover} mm</td></tr>
+          <tr><td><strong>Beam Geometry</strong></td><td>${g.beamType === 'flanged' ? `Flanged: bw=${g.bw}, bf=${g.bf}, hf=${g.hf}` : `Rectangular: bw=${g.bw}`}, h = ${g.h} mm, Span L = ${g.span_m} m (${d.support})</td></tr>
+          <tr><td><strong>Factored Actions (ULS)</strong></td><td>M = ${d.M_kNm} kNm, V = ${d.V_kN} kN</td></tr>
+          <tr><td><strong>Provided Reinforcement</strong></td><td>Bot: ${d.nBot}T${d.diaBot} (${fl.AsProv} mm²), Top: ${d.nTop}T${d.diaTop} (${fl.AsPrimeProv} mm²), Links: ${d.linkLegs}L-T${d.linkDia}@${d.linkSpacing}</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card ${fl.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. Flexural Capacity (Bending)</h3><div class="check-clause">Cl. 6.1.2.4 — λs=${res.material.lambdaS}, K'=${fl.kPrime}</div></div>${badgeHtml(fl.pass)}</div>
+    <div class="check-card full-span ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Flexural Capacity (Bending)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.4 — λs=${res.material.lambdaS}, K'=${fl.kPrime}</div></div>${badgeHtml(fl.pass)}</div>
       ${urBarHtml(fl.ur)}
       <table class="calc-table">
         <tr><td>Moment Factor K = M / (b·d²·fcu)</td><td>${fl.K} (K' = ${fl.kPrime})</td></tr>
@@ -783,39 +791,39 @@ function renderBeamResults(d, res) {
         <tr><td>Tension Steel As,req / As,min / As,prov</td><td>${fl.AsReq} / ${fl.AsMin} / <strong>${fl.AsProv} mm²</strong></td></tr>
         <tr><td>Comp. Steel As',req / As',prov</td><td>${fl.AsPrimeReq} / <strong>${fl.AsPrimeProv} mm²</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.flexure)}
       <div class="calc-note">${fl.mode}. Suggested economical bars: <strong>${fl.suggestedBot}</strong> (bot), <strong>${fl.suggestedTop}</strong> (top).</div>
     </div>
 
-    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. Shear Capacity &amp; Links</h3><div class="check-clause">Cl. 6.1.2.5 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Shear Capacity &amp; Links</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.5 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
       ${urBarHtml(sh.ur)}
       <table class="calc-table">
         <tr><td>Design Shear Stress v = V / (bw·d)</td><td>${sh.v} N/mm² (vmax = ${sh.vMax})</td></tr>
         <tr><td>Concrete Shear Stress vc (Table 6.3)</td><td>${sh.vc} N/mm²</td></tr>
-        <tr><td>Links Asv/sv Required / Provided</td><td>${sh.AsvSvReq} / <strong>${sh.AsvSvProv} mm²/mm</strong></td></tr>
-        <tr><td>Link Spacing Provided / Max (0.75d)</td><td>${sh.linkSpacing} / ${sh.maxLinkSpacing} mm</td></tr>
+        <tr><td>Links Asv/sv Required / Provided</td><td>${sh.AsvSvReq} / <strong>${sh.AsvSvProv} mm²/mm</strong> (sv = ${sh.linkSpacing}/${sh.maxLinkSpacing} mm)</td></tr>
       </table>
+      ${formulaBlockHtml(fs.shear)}
       <div class="calc-note">${sh.regime}</div>
     </div>
 
-    <div class="check-card ${df.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. Deflection Control (Span/Depth)</h3><div class="check-clause">Section 7.3 — Tables 7.3, 7.4 &amp; 7.5</div></div>${badgeHtml(df.pass)}</div>
+    <div class="check-card full-span ${df.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Deflection Control (Span/Depth)</h3><div class="check-clause">HK CoP Concrete 2013 Section 7.3 — Tables 7.3, 7.4 &amp; 7.5</div></div>${badgeHtml(df.pass)}</div>
       ${urBarHtml(df.ur)}
       <table class="calc-table">
-        <tr><td>Basic L/d Ratio (Table 7.3)</td><td>${df.basicRatio}</td></tr>
-        <tr><td>Service Steel Stress fs (Table 7.4)</td><td>${df.fs} N/mm² (M/bd² = ${df.M_bd2})</td></tr>
-        <tr><td>Mod. Factors Mft (Tension) / Mfc (Comp)</td><td>${df.Mft} / ${df.Mfc}</td></tr>
-        <tr><td>Actual L/d vs Allowable L/d</td><td>${df.actualSpanDepth} vs <strong>${df.allowSpanDepth}</strong></td></tr>
+        <tr><td>Basic L/d × Mft × Mfc (${df.basicRatio} × ${df.Mft} × ${df.Mfc})</td><td>Allowable = <strong>${df.allowSpanDepth}</strong></td></tr>
+        <tr><td>Actual L/d vs Allowable L/d</td><td>${df.actualSpanDepth} vs <strong>${df.allowSpanDepth}</strong> (fs = ${df.fs} MPa)</td></tr>
       </table>
+      ${formulaBlockHtml(fs.deflection)}
     </div>
 
-    <div class="check-card ${dt.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. Crack Control &amp; Bar Spacing</h3><div class="check-clause">Section 7.2 &amp; Cl. 9.2</div></div>${badgeHtml(dt.pass)}</div>
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Crack Control, Bar Spacing &amp; Anchorage</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 7.2, Cl. 8.4 (Table 8.3) &amp; Cl. 9.2</div></div>${badgeHtml(dt.pass)}</div>
       <table class="calc-table">
-        <tr><td>Single-Layer Clear Spacing</td><td>${dt.clearSpacing} mm</td></tr>
-        <tr><td>Min Clear Spacing (Congestion)</td><td>≥ ${dt.minClearSpacing} mm</td></tr>
-        <tr><td>Max Clear Spacing (Crack Control)</td><td>≤ ${dt.maxCrackSpacing} mm</td></tr>
+        <tr><td>Single-Layer Clear Spacing vs Limits</td><td>${dt.clearSpacing} mm (Min ≥ ${dt.minClearSpacing}, Max ≤ ${dt.maxCrackSpacing} mm)</td></tr>
+        <tr><td>Tension Anchorage Length lbd (T${d.diaBot})</td><td><strong>${dt.lbdBot_mm} mm</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.detailing)}
       ${dt.spacingCongested
         ? `<div class="calc-note fail">Congested single layer (${dt.clearSpacing} mm < ${dt.minClearSpacing} mm) — arrange bars in 2 layers or increase bw.</div>`
         : dt.spacingTooWide
@@ -826,9 +834,9 @@ function renderBeamResults(d, res) {
   `;
 }
 
-// -------------------- SLAB VIEW --------------------
+// -------------------- SLAB VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderSlabResults(d, res) {
-  const g = res.geometry, ld = res.loading, fx = res.flexure.x, fyRes = res.flexure.y, sh = res.shear, df = res.deflection, dt = res.detailing;
+  const g = res.geometry, ld = res.loading, fx = res.flexure.x, fyRes = res.flexure.y, sh = res.shear, df = res.deflection, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
     `${d.ref} — h=${g.h}mm (${g.slabType === 'two_way' ? 'Two-Way' : 'One-Way'}) C${d.fcu}`,
     res,
@@ -857,57 +865,65 @@ function renderSlabResults(d, res) {
       <div class="props-grid">
         ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
       </div>
+      <div class="print-only-block" style="margin-top:10px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Cover</strong></td><td>fcu = C${d.fcu}, fy = ${d.fy} MPa, cover = ${d.cover} mm</td></tr>
+          <tr><td><strong>Slab Geometry</strong></td><td>${g.slabType === 'two_way' ? `Two-Way (${d.edgeCase})` : `One-Way (${d.oneWaySupport})`}, h = ${g.h} mm, lx = ${g.lx_m} m, ly = ${g.ly_m} m (ly/lx = ${g.aspectRatio})</td></tr>
+          <tr><td><strong>Loading</strong></td><td>Dead Gk = ${d.gk_kPa} kPa, Imposed Qk = ${d.qk_kPa} kPa → n = ${ld.n_kPa} kPa</td></tr>
+          <tr><td><strong>Provided Reinforcement</strong></td><td>Short X: T${d.diaX}-${d.spacingX} (${fx.AsProv} mm²/m), Long Y: T${d.diaY}-${d.spacingY} (${fyRes.AsProv} mm²/m)</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card ${fx.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. Short-Span Flexure (X-Direction)</h3><div class="check-clause">Cl. 6.1.2.4 &amp; Table 6.6 (βsx+=${ld.betaSxPos}, βsx−=${ld.betaSxNeg})</div></div>${badgeHtml(fx.pass)}</div>
+    <div class="check-card full-span ${fx.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Short-Span Flexure (X-Direction)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.4 &amp; Table 6.6 (βsx+=${ld.betaSxPos}, βsx−=${ld.betaSxNeg})</div></div>${badgeHtml(fx.pass)}</div>
       ${urBarHtml(fx.ur)}
       <table class="calc-table">
-        <tr><td>Governing Moment Msx</td><td>${fx.Mgov} kNm/m (K = ${fx.K})</td></tr>
-        <tr><td>Lever Arm zx (dx = ${g.dx} mm)</td><td>${fx.z} mm</td></tr>
+        <tr><td>Governing Moment Msx</td><td>${fx.Mgov} kNm/m (K = ${fx.K}, zx = ${fx.z} mm)</td></tr>
         <tr><td>As,req / As,min / As,prov</td><td>${fx.AsReq} / ${res.flexure.AsMin} / <strong>${fx.AsProv} mm²/m</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.flexureX)}
       <div class="calc-note">Recommended short-span mesh: <strong>${fx.suggested}</strong></div>
     </div>
 
-    <div class="check-card ${fyRes.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. Long-Span / Distribution Steel (Y)</h3><div class="check-clause">Cl. 6.1.2.4 &amp; Cl. 9.3 (βsy+=${ld.betaSyPos}, βsy−=${ld.betaSyNeg})</div></div>${badgeHtml(fyRes.pass)}</div>
+    <div class="check-card full-span ${fyRes.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Long-Span / Distribution Steel (Y-Direction)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.4 &amp; Cl. 9.3 (βsy+=${ld.betaSyPos}, βsy−=${ld.betaSyNeg})</div></div>${badgeHtml(fyRes.pass)}</div>
       ${urBarHtml(fyRes.ur)}
       <table class="calc-table">
-        <tr><td>Governing Moment Msy</td><td>${fyRes.Mgov} kNm/m (K = ${fyRes.K})</td></tr>
-        <tr><td>Inner Layer Eff. Depth dy / zy</td><td>${g.dy} mm / ${fyRes.z} mm</td></tr>
+        <tr><td>Governing Moment Msy</td><td>${fyRes.Mgov} kNm/m (dy = ${g.dy} mm, zy = ${fyRes.z} mm)</td></tr>
         <tr><td>As,req / As,min / As,prov</td><td>${fyRes.AsReq} / ${res.flexure.AsMin} / <strong>${fyRes.AsProv} mm²/m</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.flexureY)}
       <div class="calc-note">Recommended long-span / distribution: <strong>${fyRes.suggested}</strong></div>
     </div>
 
-    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. Solid Slab Shear (No Links)</h3><div class="check-clause">Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Solid Slab Shear (No Links)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
       ${urBarHtml(sh.ur)}
       <table class="calc-table">
-        <tr><td>Design Edge Shear Vx</td><td>${ld.Vx_kN_m} kN/m</td></tr>
-        <tr><td>Design Shear Stress v = Vx / (1000·dx)</td><td>${sh.v} N/mm²</td></tr>
+        <tr><td>Design Edge Shear Vx &amp; Stress v</td><td>${ld.Vx_kN_m} kN/m → ${sh.v} N/mm²</td></tr>
         <tr><td>Concrete Capacity vc (Table 6.3)</td><td><strong>${sh.vc} N/mm²</strong> (vmax=${sh.vMax})</td></tr>
       </table>
+      ${formulaBlockHtml(fs.shear)}
     </div>
 
-    <div class="check-card ${df.pass && dt.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. Deflection &amp; Spacing Limits</h3><div class="check-clause">Tables 7.3–7.4 &amp; Cl. 9.3.1.1</div></div>${badgeHtml(df.pass && dt.pass)}</div>
+    <div class="check-card full-span ${df.pass && dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Deflection Control &amp; Bar Spacing Limits</h3><div class="check-clause">HK CoP Concrete 2013 Tables 7.3–7.4 &amp; Cl. 9.3.1.1</div></div>${badgeHtml(df.pass && dt.pass)}</div>
       ${urBarHtml(df.ur)}
       <table class="calc-table">
-        <tr><td>Basic L/d × Mft (${df.basicRatio} × ${df.Mft})</td><td>Allowable = <strong>${df.allowSpanDepth}</strong></td></tr>
-        <tr><td>Actual lx / dx</td><td>${df.actualSpanDepth} (fs = ${df.fs} MPa)</td></tr>
+        <tr><td>Basic L/d × Mft (${df.basicRatio} × ${df.Mft}) vs Actual lx/dx</td><td>Allow = <strong>${df.allowSpanDepth}</strong> vs Actual = ${df.actualSpanDepth}</td></tr>
         <tr><td>Spacing X / Y vs Max Limits</td><td>${dt.spacingX}/${dt.maxSpacingMain} mm &amp; ${dt.spacingY}/${dt.maxSpacingSec} mm</td></tr>
       </table>
+      ${formulaBlockHtml(fs.deflection)}
     </div>
   `;
 }
 
-// -------------------- COLUMN VIEW --------------------
+// -------------------- COLUMN VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderColumnResults(d, res) {
-  const g = res.geometry, sl = res.slenderness, bx = res.biaxial, sh = res.shear, dt = res.detailing;
+  const g = res.geometry, sl = res.slenderness, bx = res.biaxial, sh = res.shear, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
     `${d.ref} — ${g.b}×${g.h} C${d.fcu} (${sl.isSlender ? 'Slender' : 'Short'} ${g.bracing})`,
     res,
@@ -922,56 +938,61 @@ function renderColumnResults(d, res) {
     <div class="card">
       <div class="card-header"><h2 class="card-title">${t('nmChartTitle')}</h2><span class="clause-tag">${bx.biaxialAxis}</span></div>
       ${renderNMChartSVG(bx.activeEnv, bx.N_kN, bx.Meq_kNm, bx.biaxialAxis, bx.pass)}
+      <div class="print-only-block" style="margin-top:8px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Geometry</strong></td><td>C${d.fcu}, fy=${d.fy}, fyv=${d.fyv}, c=${d.cover}mm; b×h=${g.b}×${g.h}mm, l0=${g.l0_m}m (${g.bracing}, βx=${g.betaX}, βy=${g.betaY})</td></tr>
+          <tr><td><strong>Factored Actions (ULS)</strong></td><td>N = ${d.N_kN} kN, Mx = ${d.Mx_kNm} kNm, My = ${d.My_kNm} kNm, Vx = ${d.Vx_kN} kN</td></tr>
+          <tr><td><strong>Provided Reinforcement</strong></td><td>${res.rebar.totalBars}T${d.barDia} (${res.rebar.Asc} mm², ρ=${res.rebar.rhoPct}%), Links: T${d.linkDia}@${d.linkSpacing} mm</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. Slenderness &amp; Additional Moments</h3><div class="check-clause">Cl. 6.2.1.1 &amp; Cl. 6.2.1.3</div></div><span class="badge ${sl.isSlender ? 'badge-warn' : 'badge-info'}">${sl.isSlender ? 'SLENDER' : 'SHORT'}</span></div>
+    <div class="check-card full-span">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Slenderness Classification &amp; Additional Moments</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.1.1, Cl. 6.2.1.2 &amp; Cl. 6.2.1.3</div></div><span class="badge ${sl.isSlender ? 'badge-warn' : 'badge-info'}">${sl.isSlender ? 'SLENDER' : 'SHORT'}</span></div>
       <table class="calc-table">
-        <tr><td>Slenderness lex/h &amp; ley/b (Limit ≤ ${sl.shortLimit})</td><td>${sl.slendX} &amp; ${sl.slendY}</td></tr>
-        <tr><td>Additional Slender Moments Madd,x / Madd,y</td><td>${sl.MaddX_kNm} / ${sl.MaddY_kNm} kNm (K=${sl.Kx}/${sl.Ky})</td></tr>
-        <tr><td>Min Eccentricity Moments Mmin,x / Mmin,y</td><td>${sl.MminX_kNm} / ${sl.MminY_kNm} kNm</td></tr>
+        <tr><td>Slenderness lex/h &amp; ley/b (Short Limit ≤ ${sl.shortLimit})</td><td>${sl.slendX} &amp; ${sl.slendY}</td></tr>
         <tr><td>Total Design Moments Mdes,x / Mdes,y</td><td><strong>${sl.MdesX} / ${sl.MdesY} kNm</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.slenderness)}
     </div>
 
-    <div class="check-card ${bx.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. Biaxial N–M Capacity Check</h3><div class="check-clause">Cl. 6.2.1.4 &amp; Table 6.11 (Exact Strain Compatibility)</div></div>${badgeHtml(bx.pass)}</div>
+    <div class="check-card full-span ${bx.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Biaxial Bending &amp; Exact Strain-Compatibility N–M Check</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.1.4 &amp; Table 6.11</div></div>${badgeHtml(bx.pass)}</div>
       ${urBarHtml(bx.ur)}
       <table class="calc-table">
-        <tr><td>Applied Axial N vs Ncap (0.4fcu·Ac+0.75fy·Asc)</td><td>${bx.N_kN} / ${bx.Ncap_kN} kN (Nuz=${bx.Nuz_kN})</td></tr>
-        <tr><td>Table 6.11 Biaxial Factor β</td><td>${bx.betaBiax} (Axis: ${bx.biaxialAxis})</td></tr>
-        <tr><td>Equivalent Uniaxial Moment Meq</td><td>${bx.Meq_kNm} kNm</td></tr>
-        <tr><td>Section Moment Capacity Mcap(N)</td><td><strong>${bx.Mcap_kNm} kNm</strong></td></tr>
+        <tr><td>Applied Axial N vs Ncap (Nuz = ${bx.Nuz_kN} kN)</td><td>${bx.N_kN} / ${bx.Ncap_kN} kN</td></tr>
+        <tr><td>Equivalent Uniaxial Moment Meq vs Capacity Mcap(N)</td><td>${bx.Meq_kNm} / <strong>${bx.Mcap_kNm} kNm</strong> (β = ${bx.betaBiax})</td></tr>
       </table>
+      ${formulaBlockHtml(fs.biaxial)}
     </div>
 
-    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. Column Shear (Axial Enhanced)</h3><div class="check-clause">Cl. 6.2.1.5 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Column Shear Check (Axial-Compression Enhanced)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.1.5 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
       ${urBarHtml(sh.ur)}
       <table class="calc-table">
-        <tr><td>Design Shear Stress v (vmax = ${sh.vMax})</td><td>${sh.v} N/mm²</td></tr>
-        <tr><td>Base vc → Enhanced vc' (Axial Comp.)</td><td>${sh.vcBase} → <strong>${sh.vcPrime} N/mm²</strong></td></tr>
+        <tr><td>Shear Stress v vs Enhanced vc' (vmax = ${sh.vMax})</td><td>${sh.v} vs <strong>${sh.vcPrime} N/mm²</strong> (base vc=${sh.vcBase})</td></tr>
         <tr><td>Links Asv/sv Required / Provided</td><td>${sh.AsvSvReq} / ${sh.AsvSvProv} mm²/mm</td></tr>
       </table>
+      ${formulaBlockHtml(fs.shear)}
     </div>
 
-    <div class="check-card ${dt.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. HK CoP 2013 Column Detailing</h3><div class="check-clause">Clause 9.5 (HK 0.8% Min Steel Rule)</div></div>${badgeHtml(dt.pass)}</div>
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. HK CoP Concrete 2013 Column Detailing</h3><div class="check-clause">Clause 9.5 (HK 0.8% Min Longitudinal Steel Rule)</div></div>${badgeHtml(dt.pass)}</div>
       <table class="calc-table">
         <tr><td>Longitudinal Steel Ratio ρ (0.8% – 4.0%)</td><td><strong>${res.rebar.rhoPct}%</strong> (Asc = ${res.rebar.Asc} mm²)</td></tr>
-        <tr><td>Link Diameter Provided / Min</td><td>T${d.linkDia} / ≥ T${dt.minLinkDia}</td></tr>
-        <tr><td>Link Spacing Provided / Max</td><td>${d.linkSpacing} / ≤ ${dt.maxLinkSp} mm</td></tr>
+        <tr><td>Link Diameter &amp; Spacing vs Limits</td><td>T${d.linkDia}@${d.linkSpacing} mm (≥T${dt.minLinkDia}, ≤${dt.maxLinkSp} mm)</td></tr>
       </table>
+      ${formulaBlockHtml(fs.detailing)}
       ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>` : `<div class="calc-note">Satisfies HK BD CoP Concrete 2013 Clause 9.5 column detailing requirements.</div>`}
     </div>
   `;
 }
 
-// -------------------- WALL VIEW --------------------
+// -------------------- WALL VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderWallResults(d, res) {
-  const g = res.geometry, sl = res.slenderness, ip = res.inPlane, op = res.outOfPlane, sh = res.shear, dt = res.detailing;
+  const g = res.geometry, sl = res.slenderness, ip = res.inPlane, op = res.outOfPlane, sh = res.shear, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
     `${d.ref} — ${g.hw}×${g.Lw} C${d.fcu} (${sl.isSlender ? 'Slender' : 'Stocky'} ${g.bracing})`,
     res,
@@ -986,47 +1007,54 @@ function renderWallResults(d, res) {
     <div class="card">
       <div class="card-header"><h2 class="card-title">In-Plane ${t('nmChartTitle')}</h2><span class="clause-tag">Distributed 2L Bars</span></div>
       ${renderNMChartSVG(ip.envIn, ip.N_kN, ip.Min_kNm, 'In-Plane M', ip.pass)}
+      <div class="print-only-block" style="margin-top:8px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Geometry</strong></td><td>C${d.fcu}, fy=${d.fy}, c=${d.cover}mm; hw×Lw=${g.hw}×${g.Lw}mm, l0=${g.l0_m}m (${g.bracing}, β=${g.beta})</td></tr>
+          <tr><td><strong>Factored Actions (ULS)</strong></td><td>N = ${d.N_kN} kN, M_in = ${d.Min_kNm} kNm, M_out = ${d.Mout_kNm_m} kNm/m, V = ${d.V_kN} kN</td></tr>
+          <tr><td><strong>Provided Reinforcement</strong></td><td>Vert: 2L-T${d.vertDia}-${d.vertSpacing} (${res.rebar.rhoVertPct}%), Horiz: 2L-T${d.horizDia}-${d.horizSpacing} (${res.rebar.rhoHorizPct}%)</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card ${ip.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. In-Plane Axial + Bending (N, M)</h3><div class="check-clause">Cl. 6.2.2 (Exact Multi-Bar Strain Compatibility)</div></div>${badgeHtml(ip.pass)}</div>
+    <div class="check-card full-span ${ip.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. In-Plane Combined Axial &amp; Bending (N, M_in)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.2 (Exact Multi-Bar Strain Compatibility)</div></div>${badgeHtml(ip.pass)}</div>
       ${urBarHtml(ip.ur)}
       <table class="calc-table">
-        <tr><td>Applied Axial Load N (Nuz = ${ip.Nuz_kN} kN)</td><td>${ip.N_kN} kN</td></tr>
-        <tr><td>Applied In-Plane Moment M_in</td><td>${ip.Min_kNm} kNm</td></tr>
-        <tr><td>In-Plane Moment Capacity Mcap(N)</td><td><strong>${ip.McapIn_kNm} kNm</strong></td></tr>
+        <tr><td>Applied Axial N / In-Plane M_in</td><td>${ip.N_kN} kN / ${ip.Min_kNm} kNm (Nuz = ${ip.Nuz_kN} kN)</td></tr>
+        <tr><td>In-Plane Moment Capacity Mcap,in(N)</td><td><strong>${ip.McapIn_kNm} kNm</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.inPlane)}
     </div>
 
-    <div class="check-card ${op.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. Out-of-Plane Axial + Bending</h3><div class="check-clause">Cl. 6.2.2.3 &amp; 6.2.2.4 (le/hw = ${sl.slenderness} — ${sl.isSlender ? 'Slender' : 'Stocky'})</div></div>${badgeHtml(op.pass)}</div>
+    <div class="check-card full-span ${op.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Out-of-Plane Axial, Slenderness &amp; Transverse Bending</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.2.1, Cl. 6.2.2.3 &amp; Cl. 6.2.2.4</div></div>${badgeHtml(op.pass)}</div>
       ${urBarHtml(op.ur)}
       <table class="calc-table">
-        <tr><td>Axial Load per Meter nw (Simple Cap ${op.nwSimpleCap_kN_m})</td><td>${op.Nw_kN_m} kN/m</td></tr>
-        <tr><td>Slender Add. / Min Ecc. Moment</td><td>${op.MaddOut_kNm_m} / ${op.MminOut_kNm_m} kNm/m</td></tr>
-        <tr><td>Design M_out vs Capacity Mcap,out</td><td>${op.MdesOut_kNm_m} / <strong>${op.McapOut_kNm_m} kNm/m</strong></td></tr>
+        <tr><td>Axial per Meter nw vs Braced Simple Cap</td><td>${op.Nw_kN_m} / ${op.nwSimpleCap_kN_m} kN/m (le/hw = ${sl.slenderness})</td></tr>
+        <tr><td>Design M_out vs Out-of-Plane Capacity Mcap,out</td><td>${op.MdesOut_kNm_m} / <strong>${op.McapOut_kNm_m} kNm/m</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.outOfPlane)}
     </div>
 
-    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. In-Plane Horizontal Shear</h3><div class="check-clause">Cl. 6.1.2.5 (d_eff = 0.8·Lw)</div></div>${badgeHtml(sh.pass)}</div>
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. In-Plane Horizontal Shear Check</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.5 (d_eff = 0.8·Lw)</div></div>${badgeHtml(sh.pass)}</div>
       ${urBarHtml(sh.ur)}
       <table class="calc-table">
-        <tr><td>Shear Stress v (vmax = ${sh.vMax})</td><td>${sh.v} N/mm²</td></tr>
-        <tr><td>Enhanced Concrete Shear vc,wall</td><td>${sh.vcWall} N/mm²</td></tr>
-        <tr><td>Horiz Steel Ash/sh Req / Prov</td><td>${sh.AshSvReq} / <strong>${sh.AshSvProv} mm²/mm</strong></td></tr>
+        <tr><td>Shear Stress v vs Enhanced vc,wall (vmax = ${sh.vMax})</td><td>${sh.v} vs <strong>${sh.vcWall} N/mm²</strong></td></tr>
+        <tr><td>Horizontal Steel Ash/sh Req / Prov</td><td>${sh.AshSvReq} / <strong>${sh.AshSvProv} mm²/mm</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.shear)}
     </div>
 
-    <div class="check-card ${dt.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. HK Wall Detailing &amp; Slenderness</h3><div class="check-clause">Clause 9.6 &amp; Cl. 6.2.2.1</div></div>${badgeHtml(dt.pass, dt.needsLinks)}</div>
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. HK Wall Detailing &amp; Slenderness Limits</h3><div class="check-clause">HK CoP Concrete 2013 Clause 9.6 &amp; Cl. 6.2.2.1</div></div>${badgeHtml(dt.pass, dt.needsLinks)}</div>
       <table class="calc-table">
-        <tr><td>Vertical Steel ρv (0.40% – 4.00%)</td><td><strong>${res.rebar.rhoVertPct}%</strong> (${res.rebar.AscPerM} mm²/m)</td></tr>
-        <tr><td>Horizontal Steel ρh (≥ 0.25%)</td><td><strong>${res.rebar.rhoHorizPct}%</strong> (${res.rebar.AshPerM} mm²/m)</td></tr>
-        <tr><td>Slenderness le/hw (Max ≤ ${sl.maxSlendLimit})</td><td>${sl.slenderness} (Max Sp ≤ ${dt.maxBarSp} mm)</td></tr>
+        <tr><td>Vertical ρv (0.40–4.00%) / Horizontal ρh (≥ 0.25%)</td><td><strong>${res.rebar.rhoVertPct}%</strong> / <strong>${res.rebar.rhoHorizPct}%</strong></td></tr>
+        <tr><td>Slenderness le/hw (≤ ${sl.maxSlendLimit}) &amp; Spacing (≤ ${dt.maxBarSp} mm)</td><td>${sl.slenderness} · V@${d.vertSpacing} / H@${d.horizSpacing} mm</td></tr>
       </table>
+      ${formulaBlockHtml(fs.detailing)}
       ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>`
         : dt.needsLinks ? `<div class="calc-note warn">ρv > 2.0%: Provide transverse links through wall thickness per Clause 9.6.4.</div>`
         : `<div class="calc-note">Satisfies HK BD CoP Concrete 2013 Clause 9.6 wall detailing limits.</div>`
@@ -1035,9 +1063,9 @@ function renderWallResults(d, res) {
   `;
 }
 
-// -------------------- PUNCHING SHEAR VIEW --------------------
+// -------------------- PUNCHING SHEAR VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderPunchingResults(d, res) {
-  const g = res.geometry, f = res.forces, fa = res.face, p1 = res.perimeter1;
+  const g = res.geometry, f = res.forces, fa = res.face, p1 = res.perimeter1, fs = res.formulaSheets;
   renderBanner(
     `${d.ref} — Slab h=${g.h}mm, ${g.colLocation} ${g.colShape === 'circular' ? `Ø${g.cx}` : `${g.cx}×${g.cy}`} C${d.fcu}`,
     res,
@@ -1066,6 +1094,13 @@ function renderPunchingResults(d, res) {
       <div class="props-grid">
         ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
       </div>
+      <div class="print-only-block" style="margin-top:10px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Slab</strong></td><td>C${d.fcu}, fyv=${d.fyv} MPa, cover=${d.cover} mm, Flat Slab h=${g.h} mm (d=${g.d} mm)</td></tr>
+          <tr><td><strong>Column &amp; Loads</strong></td><td>${g.colLocation} ${g.colShape} (${g.cx}×${g.cy} mm), V = ${f.V_kN} kN, Mt = ${f.Mt_kNm} kNm → β = ${f.beta}</td></tr>
+          <tr><td><strong>Reinforcement</strong></td><td>Top Mesh: T${d.diaX}-${d.spacingX} / T${d.diaY}-${d.spacingY} (ρ=${g.rhoAvg}%); Links: ${d.linksPerPerim}-T${d.linkDia}/ring</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
@@ -1074,29 +1109,28 @@ function renderPunchingResults(d, res) {
     : `<tr><td>Outer Perimeters</td><td>No outer shear link rings required.</td></tr>`;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card ${fa.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. Column Face Shear Stress</h3><div class="check-clause">Cl. 6.1.5.7(b) — v0 ≤ min(0.8√fcu, 7.0)</div></div>${badgeHtml(fa.pass)}</div>
+    <div class="check-card full-span ${fa.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Column Face Shear Stress (v0 ≤ vmax)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.5.6 &amp; Cl. 6.1.5.7(b)</div></div>${badgeHtml(fa.pass)}</div>
       ${urBarHtml(fa.ur)}
       <table class="calc-table">
         <tr><td>Effective Load Veff = β · V</td><td>${f.beta} × ${f.V_kN} = <strong>${f.Veff_kN} kN</strong></td></tr>
-        <tr><td>Column Face Perimeter u0</td><td>${g.u0} mm (d = ${g.d} mm)</td></tr>
-        <tr><td>Face Stress v0 vs Maximum vmax</td><td>${fa.v0} vs <strong>${fa.vMax} N/mm²</strong></td></tr>
+        <tr><td>Column Face Perimeter u0 &amp; Stress v0 vs vmax</td><td>u0 = ${g.u0} mm → ${fa.v0} vs <strong>${fa.vMax} N/mm²</strong></td></tr>
       </table>
-      <div class="calc-note">${f.betaNote}</div>
+      ${formulaBlockHtml(fs.face)}
     </div>
 
-    <div class="check-card ${p1.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. Basic Perimeter u1 (1.5d) &amp; Links</h3><div class="check-clause">Cl. 6.1.5.6 &amp; Cl. 6.1.5.7</div></div>${badgeHtml(p1.pass)}</div>
+    <div class="check-card full-span ${p1.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Basic Perimeter u1 (1.5d) &amp; Punching Shear Links</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.5.6 &amp; Cl. 6.1.5.7</div></div>${badgeHtml(p1.pass)}</div>
       ${urBarHtml(p1.ur)}
       <table class="calc-table">
         <tr><td>Critical Stress v1 vs vc / 2·vc</td><td>${p1.v1} vs ${p1.vc} / ${p1.twoVc} N/mm²</td></tr>
-        <tr><td>Required Links ΣAsv per Perimeter</td><td>${p1.AsvReq1} mm²</td></tr>
-        <tr><td>Provided (${d.linksPerPerim}-T${d.linkDia}) per Ring</td><td><strong>${p1.AsvProvPerPerim} mm²</strong></td></tr>
+        <tr><td>Links ΣAsv Required / Provided (${d.linksPerPerim}-T${d.linkDia})</td><td>${p1.AsvReq1} / <strong>${p1.AsvProvPerPerim} mm²/ring</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.perimeter1)}
       <div class="calc-note ${p1.exceeds2vc || p1.thinSlabWarn ? 'fail' : ''}">${p1.thinSlabWarn ? 'Slab thickness h < 200 mm: Punching shear links are not permitted (Cl. 6.1.5.7). ' : ''}${p1.linkFormula}</div>
     </div>
 
-    <div class="check-card" style="grid-column: 1 / -1;">
+    <div class="check-card full-span">
       <div class="check-top"><div class="check-title-wrap"><h3>3. Successive Outer Control Perimeters (Spaced at 0.75d)</h3><div class="check-clause">Cl. 6.1.5.7 — Inner links at 0.5d &amp; 1.25d, outer rings at 0.75d intervals until v ≤ vc</div></div><span class="badge badge-info">${p1.totalReinforcedPerimeters} Rings</span></div>
       <table class="calc-table">${outerRows}</table>
     </div>

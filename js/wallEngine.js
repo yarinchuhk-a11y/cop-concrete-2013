@@ -127,6 +127,52 @@ export function checkWallCoP2013(inputs) {
   const needsLinks = rhoVertPct > 2.0; // Cl. 9.6.4 transverse links required if ρv > 2%
   const detailingPass = detIssues.length === 0;
 
+  const formulaSheets = {
+    inPlane: [
+      {
+        label: 'Wall Cross-Section & Distributed Vertical Reinforcement (2 Faces)',
+        formula: 'Ac = hw · Lw ;  Asc,tot = 2 · n_stations · A_bar ;  N_uz = f_cd·(Ac − Asc) + 0.87·fy·Asc',
+        sub: `Ac = ${hw}×${Lw} = ${Ac} mm², ${nStations}×2 = ${nStations * 2} bars T${vertDia} (Asc = ${Math.round(AscTotal)} mm²) → N_uz = ${envIn.Nuz_kN} kN`
+      },
+      {
+        label: 'In-Plane Strain-Compatibility N–M Interaction Check (Cl. 6.2.2)',
+        formula: 'M_in ≤ M_cap,in(N)  (Multi-bar equilibrium with HK CoP stress block)',
+        sub: `At N = ${N_kN} kN: Applied M_in = ${Math.abs(Min_kNm)} kNm vs Capacity M_cap,in = ${McapIn_kNm.toFixed(1)} kNm (UR = ${urInPlane.toFixed(3)})`
+      }
+    ],
+    outOfPlane: [
+      {
+        label: 'Wall Slenderness & Axial Load per Meter Run (Cl. 6.2.2.1 & 6.2.2.3)',
+        formula: 'l_e = β·l_0 ;  l_e/hw ≤ 15 (braced) or 10 (unbraced) ;  n_w = N / L_w',
+        sub: `l_e = ${Math.round(le_mm)} mm → l_e/hw = ${slenderness.toFixed(1)} (${isSlender ? 'SLENDER' : 'STOCKY'}, max ${maxSlendLimit}); n_w = ${Nw_kN_m.toFixed(1)} kN/m (Simple braced cap 0.35fcu·Ac+0.67fy·Asc = ${nwSimpleCap_kN_m.toFixed(1)} kN/m)`
+      },
+      {
+        label: 'Out-of-Plane Additional Slender Moment, Min Eccentricity & Capacity (Cl. 6.2.2.4)',
+        formula: 'e_min = max(0.05·hw, 20) ;  M_add = n_w·(l_e/hw)²·K·hw/2000 ;  M_des,out = max(|M_out| + M_add, n_w·e_min)',
+        sub: `M_add = ${MaddOut_kNm_m.toFixed(1)}, M_min = ${MminOut_kNm_m.toFixed(1)} → M_des,out = ${MdesOut_kNm_m.toFixed(1)} kNm/m vs M_cap,out = ${McapOut_kNm_m.toFixed(1)} kNm/m (UR = ${urOutOfPlane.toFixed(3)})`
+      }
+    ],
+    shear: [
+      {
+        label: 'In-Plane Horizontal Shear Stress (Cl. 6.1.2.5)',
+        formula: 'd_eff = 0.8·Lw ;  v = V / (hw · d_eff) ≤ v_max = min(0.8·√fcu, 7.0)',
+        sub: `d_eff = ${Math.round(dEffShear)} mm → v = (${Math.abs(V_kN)}×10³) / (${hw}×${Math.round(dEffShear)}) = ${v.toFixed(2)} MPa (≤ ${vMax} MPa)`
+      },
+      {
+        label: 'Axial-Enhanced Concrete Shear vc,wall & Horizontal Bar Check',
+        formula: 'v_c,wall = v_c + 0.2·(N/Ac) ;  Ash/sh ≥ max[ hw·(v − v_c,wall)/(0.87·fy), 0.4·hw/(0.87·fy) ]',
+        sub: `v_c = ${vcBase} + enhancement → v_c,wall = ${vcWall} MPa; Ash/sh Req = ${AshSvReq.toFixed(3)} vs Prov 2L-T${horizDia}-${horizSpacing} (${AshSvProv.toFixed(3)} mm²/mm)`
+      }
+    ],
+    detailing: [
+      {
+        label: 'HK CoP Concrete 2013 Wall Steel Ratios & Spacing (Cl. 9.6)',
+        formula: '0.40% ≤ ρ_v ≤ 4.00% ;  ρ_h ≥ 0.25% ;  s_max ≤ min(3·hw, 400 mm)',
+        sub: `ρ_v = ${rhoVertPct.toFixed(2)}% (${Math.round(AscPerM)} mm²/m), ρ_h = ${rhoHorizPct.toFixed(2)}% (${Math.round(AshPerM)} mm²/m); s_v = ${vertSpacing}, s_h = ${horizSpacing} ≤ ${maxBarSp} mm${needsLinks ? ' (ρv > 2%: transverse links req. Cl. 9.6.4)' : ''}`
+      }
+    ]
+  };
+
   const checks = [
     { key: 'In-Plane N–M Interaction (Cl. 6.2.2)', ur: urInPlane },
     { key: 'Out-of-Plane Axial + Bending (Cl. 6.2.2.4)', ur: urOutOfPlane },
@@ -189,6 +235,7 @@ export function checkWallCoP2013(inputs) {
       issues: detIssues,
       minVertPct, maxVertPct, minHorizPct, maxBarSp, needsLinks
     },
+    formulaSheets,
     summary: {
       pass: governing.ur <= 1.0 && detailingPass,
       maxUR: +governing.ur.toFixed(3),

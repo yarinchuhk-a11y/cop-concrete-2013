@@ -165,7 +165,40 @@ assert(stairCont.summary.pass === true, `Continuous domestic stair passes (UR=${
 const stairNoBonus = checkStairCoP2013({ ...stair1In, Lland1_m: 1.2, Lland2_m: 1.2 }); // 2.5 / 4.9 = 51.0% < 60%
 assert(stairNoBonus.deflection.stairBonus === 1.0, `Staircase flight ${stairNoBonus.geometry.flightPct}% < 60% gets 1.0 bonus`);
 
-// 10. i18n Parity
+// 10. Formula Sheets Verification across all 7 Modules (No NaN/undefined in symbolic or substituted strings)
+function verifyFormulaSheets(res, expectedKeys, label) {
+  assert(res.formulaSheets && typeof res.formulaSheets === 'object', `${label} has formulaSheets`);
+  for (const k of expectedKeys) {
+    const steps = res.formulaSheets?.[k];
+    assert(Array.isArray(steps) && steps.length >= 1, `${label}.formulaSheets.${k} has >= 1 step (got ${steps?.length})`);
+    if (Array.isArray(steps)) {
+      for (let i = 0; i < steps.length; i++) {
+        const s = steps[i];
+        const ok = s && typeof s.label === 'string' && s.label.length > 0
+          && typeof s.formula === 'string' && s.formula.length > 0
+          && typeof s.sub === 'string' && s.sub.length > 0
+          && !s.sub.includes('NaN') && !s.sub.includes('undefined') && !s.formula.includes('undefined');
+        assert(ok, `${label}.formulaSheets.${k}[${i}] valid (${s?.label})`);
+      }
+    }
+  }
+}
+
+verifyFormulaSheets(beam1, ['flexure', 'shear', 'deflection', 'detailing'], 'Beam1');
+verifyFormulaSheets(beam2, ['flexure', 'shear', 'deflection', 'detailing'], 'Beam2 (Doubly)');
+verifyFormulaSheets(beam3, ['flexure', 'shear', 'deflection', 'detailing'], 'Beam3 (Flanged)');
+verifyFormulaSheets(slab1, ['flexureX', 'flexureY', 'shear', 'deflection'], 'Slab1 (Two-way)');
+verifyFormulaSheets(slabCant, ['flexureX', 'flexureY', 'shear', 'deflection'], 'SlabCant (One-way)');
+verifyFormulaSheets(col1, ['slenderness', 'biaxial', 'shear', 'detailing'], 'Col1 (Short)');
+verifyFormulaSheets(colSlender, ['slenderness', 'biaxial', 'shear', 'detailing'], 'ColSlender');
+verifyFormulaSheets(wall1, ['inPlane', 'outOfPlane', 'shear', 'detailing'], 'Wall1 (Core)');
+verifyFormulaSheets(wallSlender, ['inPlane', 'outOfPlane', 'shear', 'detailing'], 'WallSlender');
+verifyFormulaSheets(punch1, ['face', 'perimeter1'], 'Punch1 (No links)');
+verifyFormulaSheets(punch2, ['face', 'perimeter1'], 'Punch2 (With links)');
+verifyFormulaSheets(ftg1, ['bearing', 'flexure', 'oneWayShear', 'punching', 'detailing'], 'Ftg1');
+verifyFormulaSheets(stair1, ['loading', 'analysis', 'flexure', 'shear', 'deflection', 'detailing'], 'Stair1');
+
+// 11. i18n Parity
 assert(Object.keys(I18N.en).length === Object.keys(I18N.zh).length, 'i18n EN and ZH key parity');
 
 print(`\n=== CoP CONCRETE 2013 VERIFICATION COMPLETE: ${passed} passed, ${failed} failed ===`);

@@ -275,6 +275,55 @@ export function checkColumnCoP2013(inputs) {
   if (Math.max(slendX, slendY) > maxSlendLimit) detIssues.push(`Slenderness > max ${maxSlendLimit}`);
   const detailingPass = detIssues.length === 0;
 
+  const nRatioBiax = (N_kN * 1000) / Math.max(1, b * h * fcu);
+  const formulaSheets = {
+    slenderness: [
+      {
+        label: 'Effective Heights & Slenderness Classification (Cl. 6.2.1.1)',
+        formula: 'l_ex = β_x·l_0 ;  l_ey = β_y·l_0 ;  Short if l_e/h ≤ 15 (braced) or 10 (unbraced)',
+        sub: `l_ex = ${Math.round(lex_mm)} mm (l_ex/h = ${slendX.toFixed(1)}), l_ey = ${Math.round(ley_mm)} mm (l_ey/b = ${slendY.toFixed(1)}) vs limit ${shortLimit} → ${isSlender ? 'SLENDER' : 'SHORT'}`
+      },
+      {
+        label: 'Additional Slender Moments & Reduction Factor K (Cl. 6.2.1.3)',
+        formula: 'K = (N_uz − N)/(N_uz − N_bal) ≤ 1.0 ;  a_u = β_a·K·h ;  M_add = N·a_u',
+        sub: `Kx = ${Kx.toFixed(3)}, Ky = ${Ky.toFixed(3)} → M_add,x = ${MaddX_kNm.toFixed(1)} kNm, M_add,y = ${MaddY_kNm.toFixed(1)} kNm`
+      },
+      {
+        label: 'Minimum Eccentricity & Total Design Moments (Cl. 6.2.1.2)',
+        formula: 'e_min = min(0.05·h, 20 mm) ;  M_des = max(|M| + M_add, N·e_min)',
+        sub: `M_min,x = ${MminX_kNm.toFixed(1)}, M_min,y = ${MminY_kNm.toFixed(1)} → M_des,x = ${MdesX.toFixed(1)} kNm, M_des,y = ${MdesY.toFixed(1)} kNm`
+      }
+    ],
+    biaxial: [
+      {
+        label: 'Squash Load Nuz & Short Column Axial Cap (Cl. 6.2.1.2)',
+        formula: 'N_uz = f_cd·(Ac − Asc) + 0.87·fy·Asc ;  N_cap = 0.4·fcu·Ac + 0.75·fy·Asc',
+        sub: `Ac = ${Ac} mm², Asc = ${Math.round(Asc)} mm² (${totalBars}T${barDia}) → N_uz = ${envX.Nuz_kN} kN, N_cap = ${envX.Ncap_kN} kN`
+      },
+      {
+        label: 'Biaxial Bending Coefficient β (Table 6.11) & Equivalent Uniaxial Moment (Cl. 6.2.1.4)',
+        formula: biaxialAxis.startsWith('x')
+          ? 'N/(b·h·fcu) → β ;  M_eq,x = M_des,x + β·(h\'/b\')·M_des,y ≤ M_cap,x(N)'
+          : 'N/(b·h·fcu) → β ;  M_eq,y = M_des,y + β·(b\'/h\')·M_des,x ≤ M_cap,y(N)',
+        sub: `N/(b·h·fcu) = ${nRatioBiax.toFixed(3)} → β = ${betaBiax}; h' = ${hPrime.toFixed(1)}, b' = ${bPrime.toFixed(1)} mm → M_eq = ${Meq_kNm.toFixed(1)} kNm vs M_cap(N) = ${Mcap_kNm.toFixed(1)} kNm (UR = ${urNM.toFixed(3)})`
+      }
+    ],
+    shear: [
+      {
+        label: 'Column Shear Stress & Axial-Enhanced Concrete Capacity vc\' (Cl. 6.2.1.5)',
+        formula: 'v = V / (b·d) ≤ v_max ;  v_c\' = v_c + 0.6·(N/Ac)·(V·h/M)',
+        sub: `v = (${Math.abs(Vx_kN)}×10³)/(${b}×${dCol.toFixed(1)}) = ${v.toFixed(2)} MPa (≤ ${vMax}); v_c = ${vcBase} → v_c' = ${vcPrime} MPa; Links Req/Prov = ${AsvSvReq.toFixed(3)}/${AsvSvProv.toFixed(3)} mm²/mm`
+      }
+    ],
+    detailing: [
+      {
+        label: 'HK CoP Concrete 2013 Column Steel Ratio & Link Limits (Cl. 9.5)',
+        formula: '0.8% ≤ ρ = 100·Asc/(b·h) ≤ 4.0% ;  Ø_link ≥ max(Ø/4, 6) ;  s_v ≤ min(12·Ø, b, h, 300)',
+        sub: `ρ = ${rhoPct.toFixed(2)}% (${Math.round(Asc)}/${Ac} mm²); Links T${linkDia}@${linkSpacing} mm (min Ø${minLinkDia}, max s_v=${maxLinkSp} mm)`
+      }
+    ]
+  };
+
   const checks = [
     { key: `N–M Biaxial (${biaxialAxis}) (Cl. 6.2.1.4)`, ur: urNM },
     { key: 'Column Shear (Cl. 6.2.1.5)', ur: urShear },
@@ -338,6 +387,7 @@ export function checkColumnCoP2013(inputs) {
       issues: detIssues,
       minRho, maxRho, minLinkDia, maxLinkSp
     },
+    formulaSheets,
     summary: {
       pass: governing.ur <= 1.0 && detailingPass,
       maxUR: +governing.ur.toFixed(3),

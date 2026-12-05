@@ -237,6 +237,56 @@ export function checkSlabCoP2013(inputs) {
   const spacingPass = spacingX <= maxSpacingMain && spacingY <= maxSpacingSec;
   const urDetailing = Math.max(spacingX / maxSpacingMain, spacingY / maxSpacingSec);
 
+  const formulaSheets = {
+    flexureX: [
+      {
+        label: 'Factored UDL & Bending Moment (Table 2.1 & Table 6.6 / Cl. 6.1.3)',
+        formula: effectiveMode === 'two_way'
+          ? 'n = 1.4·Gk + 1.6·Qk ;  Msx = β_sx · n · lx²  (ly/lx ≤ 2.0)'
+          : 'n = 1.4·Gk + 1.6·Qk ;  Msx = α · n · lx²  (One-Way Spanning)',
+        sub: `n = 1.4×${gk_kPa} + 1.6×${qk_kPa} = ${n_kPa.toFixed(2)} kN/m²; ly/lx = ${aspectRatio.toFixed(2)} → Msx+ = ${MsxPos.toFixed(2)}, Msx− = ${MsxNeg.toFixed(2)} → Mgov = ${MgovX.toFixed(2)} kNm/m`
+      },
+      {
+        label: 'Short-Span Effective Depth, K, Lever Arm z & Tension Steel (Cl. 6.1.2.4)',
+        formula: 'dx = h − c − Øx/2 ;  K = Msx/(1000·dx²·fcu) ;  As,x = Msx/(0.87·fy·zx) ≥ 0.13%·bh',
+        sub: `dx = ${dx.toFixed(1)} mm, K = ${flexX.K} (≤ ${flexX.kPrime}), zx = ${flexX.z} mm → As,req = ${flexX.AsReq} (min ${Math.round(AsMin)}) vs Prov T${diaX}-${spacingX} (${Math.round(AsProvX)} mm²/m)`
+      }
+    ],
+    flexureY: [
+      {
+        label: 'Long-Span / Distribution Effective Depth & Flexural Steel (Table 6.6 & Cl. 9.3)',
+        formula: MgovY > 0.01
+          ? 'dy = h − c − Øx − Øy/2 ;  Msy = β_sy · n · lx² ;  As,y = Msy/(0.87·fy·zy) ≥ 0.13%·bh'
+          : 'dy = h − c − Øx − Øy/2 ;  As,dist ≥ 0.13% · b · h  (Table 9.1)',
+        sub: `dy = ${dy.toFixed(1)} mm, Msy = ${MgovY.toFixed(2)} kNm/m (K = ${flexY.K}, zy = ${flexY.z} mm) → As,design = ${Math.round(AsDesignY)} vs Prov T${diaY}-${spacingY} (${Math.round(AsProvY)} mm²/m)`
+      }
+    ],
+    shear: [
+      {
+        label: 'Design Edge Shear Stress v (Cl. 6.1.3)',
+        formula: 'v = Vx / (1000 · dx) ≤ v_max = min(0.8·√fcu, 7.0)',
+        sub: `v = (${Vx_kN_m.toFixed(1)}×10³) / (1000×${dx.toFixed(1)}) = ${v.toFixed(3)} N/mm² (≤ v_max = ${vMax} N/mm²)`
+      },
+      {
+        label: 'Concrete Shear Resistance vc without Links (Table 6.3)',
+        formula: 'vc = (0.79/1.25)·(100As/(b·dx))^(1/3)·(400/dx)^(1/4)·(min(fcu,40)/25)^(1/3)',
+        sub: `0.632 × (${vcCalc.rhoPct})^(1/3) × ${vcCalc.depthFactor} × ${vcCalc.fcuFactor} = ${vc} N/mm² (v/vc = ${(v / vc).toFixed(3)} ≤ 1.0)`
+      }
+    ],
+    deflection: [
+      {
+        label: 'Service Stress fs & Tension Modification Factor Mft (Table 7.4)',
+        formula: 'fs = (2/3)·fy·(As,req/As,prov) ;  Mft = 0.55 + (477 − fs)/[120·(0.9 + M/(b·dx²))] ≤ 2.0',
+        sub: `fs = ${fs.toFixed(1)} MPa, M/(b·dx²) = ${M_bd2.toFixed(2)} → Mft = ${Mft.toFixed(3)}`
+      },
+      {
+        label: 'Span/Effective Depth Check & Max Bar Spacing (Table 7.3 & Cl. 9.3.1.1)',
+        formula: '(lx/dx)_allow = Basic · Mft ;  s_max ≤ min(3·d, 300 mm)',
+        sub: `Allow = ${basicRatio}×${Mft.toFixed(3)} = ${allowSpanDepth.toFixed(1)} vs Actual ${(lx_m * 1000).toFixed(0)}/${dx.toFixed(1)} = ${actualSpanDepth.toFixed(1)} (UR = ${urDeflection.toFixed(3)}); Spacing X=${spacingX}/${Math.round(maxSpacingMain)}, Y=${spacingY}/${Math.round(maxSpacingSec)} mm`
+      }
+    ]
+  };
+
   const checks = [
     { key: 'Short-Span Flexure Mx (Cl. 6.1.2.4)', ur: urFlexX },
     { key: 'Long-Span / Dist. Steel My (Cl. 9.3)', ur: urFlexY },
@@ -313,6 +363,7 @@ export function checkSlabCoP2013(inputs) {
       maxSpacingSec: Math.round(maxSpacingSec),
       pass: spacingPass
     },
+    formulaSheets,
     summary: {
       pass: governing.ur <= 1.0,
       maxUR: +governing.ur.toFixed(3),

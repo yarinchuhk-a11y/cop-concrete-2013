@@ -193,6 +193,74 @@ export function checkBeamCoP2013(inputs) {
   const spacingCongested = clearSpacing < minClearSpacing;
   const spacingTooWide = clearSpacing > maxCrackSpacing;
   const urCrack = spacingTooWide ? clearSpacing / maxCrackSpacing : (spacingCongested ? minClearSpacing / Math.max(1, clearSpacing) : clearSpacing / maxCrackSpacing);
+  const fbu = 0.50 * Math.sqrt(fcu);
+  const lbdBot_mm = Math.round((0.87 * fy * diaBot) / (4 * fbu));
+
+  // Full step-by-step formulas & numeric substitutions for Screen & PDF output
+  const formulaSheets = {
+    flexure: [
+      {
+        label: 'Effective Depths & Concrete Stress Block (Cl. 6.1.2.4, Fig. 6.1)',
+        formula: 'd = h − c − Ø_link − Ø_bot/2 ;  d\' = c + Ø_link + Ø_top/2 ;  f_cd = 0.67·fcu/1.5',
+        sub: `d = ${h} − ${cover} − ${linkDia} − ${diaBot / 2} = ${d.toFixed(1)} mm; d' = ${dPrime.toFixed(1)} mm; f_cd = ${sb.fcd.toFixed(2)} MPa (λ_s = ${sb.lambdaS}, K' = ${sb.kPrime})`
+      },
+      {
+        label: beamType === 'flanged' ? 'Flanged Beam Moment Factor K vs K\'' : 'Rectangular Moment Factor K vs K\'',
+        formula: beamType === 'flanged' && flangeGovernsWeb
+          ? 'M_f = f_cd·b_f·h_f·(d − h_f/2) ;  K_web = (M − M_overhang) / (b_w·d²·fcu)'
+          : 'K = M / (b·d²·fcu)  (Singly if K ≤ K\', Doubly if K > K\')',
+        sub: `M = ${M_kNm} kNm → K = ${K.toFixed(4)} vs K' = ${sb.kPrime} (${mode})`
+      },
+      {
+        label: 'Lever Arm z, Neutral Axis x & Tension/Compression Steel',
+        formula: AsPrimeReq > 0
+          ? 'x = (x/d)_max·d ;  As\' = (M − K\'·fcu·b·d²)/(f_sc·(d − d\')) ;  As = K\'·fcu·b·d²/(0.87·fy·z) + As\'·f_sc/(0.87·fy)'
+          : 'z = d·[0.5 + √(0.25 − K/0.893)] ≤ 0.95d ;  As = M / (0.87·fy·z) ≥ As,min',
+        sub: `z = ${z.toFixed(1)} mm (${(z / d).toFixed(3)}d), x = ${x.toFixed(1)} mm → As,req = ${Math.round(AsReq)} (min ${Math.round(AsMin)}) vs Prov ${nBot}T${diaBot} (${Math.round(AsProv)} mm²); As',req = ${Math.round(AsPrimeReq)} vs Prov ${nTop}T${diaTop} (${Math.round(AsPrimeProv)} mm²)`
+      }
+    ],
+    shear: [
+      {
+        label: 'Design Shear Stress v & Diagonal Crushing Limit vmax (Cl. 6.1.2.5)',
+        formula: 'v = V / (b_w·d) ≤ v_max = min(0.8·√fcu, 7.0)',
+        sub: `v = (${V_kN}×10³) / (${bw}×${d.toFixed(1)}) = ${v.toFixed(2)} N/mm² ≤ v_max = ${vMax} N/mm²`
+      },
+      {
+        label: 'Concrete Shear Stress vc (Table 6.3)',
+        formula: 'vc = (0.79/1.25)·(100As/(bw·d))^(1/3)·(400/d)^(1/4)·(min(fcu,40)/25)^(1/3)',
+        sub: `0.632 × (${vcCalc.rhoPct})^(1/3) × ${vcCalc.depthFactor} × ${vcCalc.fcuFactor} = ${vc} N/mm²`
+      },
+      {
+        label: 'Shear Links Asv/sv Required vs Provided (Cl. 6.1.2.5)',
+        formula: 'Asv/sv ≥ max[ b_w·(v − vc)/(0.87·fyv) , 0.4·b_w/(0.87·fyv) ] ;  sv ≤ 0.75·d',
+        sub: `Req = ${AsvSvReq.toFixed(3)} mm²/mm vs Prov ${linkLegs}L-T${linkDia}@${linkSpacing} (${AsvSvProv.toFixed(3)} mm²/mm); s_v = ${linkSpacing} ≤ ${Math.round(maxLinkSpacing)} mm`
+      }
+    ],
+    deflection: [
+      {
+        label: 'Service Steel Stress fs & Tension Factor Mft (Table 7.4)',
+        formula: 'fs = (2/3)·fy·(As,req/As,prov) ;  Mft = 0.55 + (477 − fs)/[120·(0.9 + M/(b·d²))] ≤ 2.0',
+        sub: `fs = ${fs.toFixed(1)} MPa, M/(b·d²) = ${M_bd2.toFixed(2)} → Mft = ${Mft.toFixed(3)}`
+      },
+      {
+        label: 'Compression Factor Mfc (Table 7.5) & Permissible Span/Depth (Table 7.3)',
+        formula: 'Mfc = 1 + ρ\'/(3 + ρ\') ≤ 1.5 ;  (L/d)_allow = Basic · Mft · Mfc',
+        sub: `ρ' = ${compPct.toFixed(2)}% → Mfc = ${Mfc.toFixed(3)}; Allow = ${basicRatio}×${Mft.toFixed(3)}×${Mfc.toFixed(3)} = ${allowSpanDepth.toFixed(1)} vs Actual ${(span_m * 1000).toFixed(0)}/${d.toFixed(1)} = ${actualSpanDepth.toFixed(1)} (UR = ${urDeflection.toFixed(3)})`
+      }
+    ],
+    detailing: [
+      {
+        label: 'Single-Layer Clear Bar Spacing & Crack Control (Cl. 7.2 & Cl. 9.2)',
+        formula: 's_clear = (b_w − 2c − 2Ø_link − n·Ø_bot) / (n − 1) ;  s_min ≤ s_clear ≤ min(300, 47000/fs)',
+        sub: `s_clear = ${clearSpacing.toFixed(1)} mm (min ≥ ${minClearSpacing} mm, max crack ≤ ${maxCrackSpacing} mm)`
+      },
+      {
+        label: 'Tension Anchorage Length lbd (Cl. 8.4, Table 8.3)',
+        formula: 'f_bu = 0.50·√fcu ;  l_bd = (0.87·fy·Ø_bot) / (4·f_bu)',
+        sub: `f_bu = ${fbu.toFixed(2)} MPa → l_bd (T${diaBot}) = ${lbdBot_mm} mm (${Math.round(lbdBot_mm / diaBot)}Ø)`
+      }
+    ]
+  };
 
   // =========================================================================
   // OVERALL SUMMARY
@@ -267,8 +335,10 @@ export function checkBeamCoP2013(inputs) {
       maxCrackSpacing,
       spacingCongested,
       spacingTooWide,
+      lbdBot_mm,
       pass: !spacingCongested && !spacingTooWide
     },
+    formulaSheets,
     summary: {
       pass: governing.ur <= 1.0,
       maxUR: +governing.ur.toFixed(3),

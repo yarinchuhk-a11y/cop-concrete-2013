@@ -146,6 +146,49 @@ export function checkPunchingCoP2013(inputs) {
   // Min slab thickness for punching links (Cl. 6.1.5.7: h >= 200mm for links!)
   const thinSlabWarn = needsLinks && h < 200;
 
+  const formulaSheets = {
+    face: [
+      {
+        label: 'Average Effective Depth d & Flexural Tension Ratio ρ_avg',
+        formula: 'd = (d_x + d_y) / 2 ;  ρ_avg = √(ρ_x · ρ_y)',
+        sub: `d_x = ${dx.toFixed(1)}, d_y = ${dy.toFixed(1)} → d = ${d.toFixed(1)} mm; ρ_x = ${rhoX.toFixed(2)}%, ρ_y = ${rhoY.toFixed(2)}% → ρ_avg = ${rhoAvg.toFixed(2)}%`
+      },
+      {
+        label: 'Moment Magnification Factor β & Effective Load Veff (Cl. 6.1.5.6)',
+        formula: Math.abs(Mt_kNm) > 0.01 ? 'β = max(β_min, 1 + 1.5·M_t/(V·x)) ;  V_eff = β · V' : 'V_eff = β · V  (β = 1.15 interior / 1.40 edge / 1.50 corner)',
+        sub: `β = ${beta.toFixed(3)} → V_eff = ${beta.toFixed(3)} × ${V_kN} = ${(Veff_N / 1000).toFixed(1)} kN`
+      },
+      {
+        label: 'Column Face Perimeter u0 & Maximum Shear Stress Check (Cl. 6.1.5.7)',
+        formula: 'v_0 = V_eff / (u_0 · d) ≤ v_max = min(0.8·√fcu, 7.0)',
+        sub: `u_0 = ${Math.round(u0)} mm → v_0 = (${(Veff_N / 1000).toFixed(1)}×10³) / (${Math.round(u0)}×${d.toFixed(1)}) = ${v0.toFixed(3)} MPa ≤ ${vMax} MPa (UR = ${urFace.toFixed(3)})`
+      }
+    ],
+    perimeter1: [
+      {
+        label: 'Basic Control Perimeter u1 (at 1.5d) & Critical Shear Stress v1 (Cl. 6.1.5.6)',
+        formula: colShape === 'circular' && colLocation === 'interior'
+          ? 'u_1 = π·(D + 3·d) ;  v_1 = V_eff / (u_1 · d)'
+          : 'u_1 = u_0 + k·d (12d int / 6d edge / 3d corner) ;  v_1 = V_eff / (u_1 · d)',
+        sub: `u_1 = ${Math.round(u1)} mm → v_1 = (${(Veff_N / 1000).toFixed(1)}×10³) / (${Math.round(u1)}×${d.toFixed(1)}) = ${v1.toFixed(3)} MPa`
+      },
+      {
+        label: 'Concrete Punching Capacity vc (Table 6.3) & 2·vc Ceiling',
+        formula: 'vc = (0.79/1.25)·(ρ_avg)^(1/3)·(400/d)^(1/4)·(min(fcu,40)/25)^(1/3)',
+        sub: `0.632 × (${vcCalc.rhoPct})^(1/3) × ${vcCalc.depthFactor} × ${vcCalc.fcuFactor} = ${vc} MPa (2·vc = ${(2 * vc).toFixed(3)} MPa)`
+      },
+      {
+        label: 'Punching Shear Links ΣAsv per Perimeter (Cl. 6.1.5.7)',
+        formula: needsLinks
+          ? (v1 <= 1.6 * vc ? 'ΣAsv ≥ max[(v_1 − vc)·u_1·d / (0.87·fyv) , 0.4·u_1·d / (0.87·fyv)]' : 'ΣAsv ≥ 5·(0.7·v_1 − vc)·u_1·d / (0.87·fyv)  (for 1.6·vc < v_1 ≤ 2.0·vc)')
+          : 'v_1 ≤ vc → No punching shear reinforcement required',
+        sub: needsLinks
+          ? `Required ΣAsv = ${Math.round(AsvReq1)} mm²/ring vs Provided ${linksPerPerim}-T${linkDia} (${Math.round(AsvProvPerPerim)} mm²/ring, UR = ${urLinks.toFixed(3)}); Total rings = ${totalReinforcedPerimeters}`
+          : `v_1 = ${v1.toFixed(3)} ≤ vc = ${vc} MPa (UR = ${(v1 / vc).toFixed(3)})`
+      }
+    ]
+  };
+
   const checks = [
     { key: 'Column Face Shear v0 ≤ vmax (Cl. 6.1.5.7)', ur: urFace },
     { key: needsLinks ? 'Punching Links ΣAsv & v1 ≤ 2vc (Cl. 6.1.5.7)' : 'Critical Perimeter v1 ≤ vc (Cl. 6.1.5.6)', ur: urLinks }
@@ -191,6 +234,7 @@ export function checkPunchingCoP2013(inputs) {
       ur: +urLinks.toFixed(3),
       pass: !exceeds2vc && (!needsLinks || AsvProvPerPerim >= AsvReq1) && !thinSlabWarn
     },
+    formulaSheets,
     summary: {
       pass: governing.ur <= 1.0 && !exceeds2vc && !thinSlabWarn,
       maxUR: +governing.ur.toFixed(3),
