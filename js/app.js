@@ -94,15 +94,19 @@ const PRESETS = {
   footing: [
     {
       labelEn: 'Typical Square Pad Footing', labelZh: '標準方形獨立柱基',
-      data: { ref: 'F1 — Typical Pad Footing', fcu: 40, fy: 500, cover: 50, Lx_m: 3.2, Ly_m: 3.2, h: 750, soilDepth_m: 0.5, cx: 500, cy: 500, qAllow_kPa: 250, Nsls_kN: 1650, Mxsls_kNm: 120, Mysls_kNm: 60, Nuls_kN: 2400, Mxuls_kNm: 175, Myuls_kNm: 90, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150 }
+      data: { ref: 'F1 — Typical Pad Footing', fcu: 40, fy: 500, cover: 50, Lx_m: 3.2, Ly_m: 3.2, h: 750, soilDepth_m: 0.5, cx: 500, cy: 500, eccentric: false, ex_col_mm: 0, ey_col_mm: 0, qAllow_kPa: 250, Nsls_kN: 1650, Mxsls_kNm: 120, Mysls_kNm: 60, Nuls_kN: 2400, Mxuls_kNm: 175, Myuls_kNm: 90, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150 }
+    },
+    {
+      labelEn: 'Eccentric / Off-Center Col', labelZh: '偏心柱獨立基礎',
+      data: { ref: 'F2 — Eccentric Column Footing', fcu: 40, fy: 500, cover: 50, Lx_m: 3.8, Ly_m: 3.0, h: 850, soilDepth_m: 0.5, cx: 500, cy: 500, eccentric: true, ex_col_mm: 350, ey_col_mm: 0, qAllow_kPa: 280, Nsls_kN: 1500, Mxsls_kNm: -180, Mysls_kNm: 40, Nuls_kN: 2200, Mxuls_kNm: -260, Myuls_kNm: 60, diaX: 20, spacingX: 125, diaY: 20, spacingY: 150 }
     },
     {
       labelEn: 'Heavy Bearing Rock Footing', labelZh: '高承載力岩層柱基',
-      data: { ref: 'F2 — Rock-Bearing Pad', fcu: 45, fy: 500, cover: 50, Lx_m: 2.8, Ly_m: 2.8, h: 900, soilDepth_m: 0.6, cx: 600, cy: 600, qAllow_kPa: 600, Nsls_kN: 3400, Mxsls_kNm: 180, Mysls_kNm: 90, Nuls_kN: 4950, Mxuls_kNm: 260, Myuls_kNm: 130, diaX: 25, spacingX: 150, diaY: 25, spacingY: 150 }
+      data: { ref: 'F3 — Rock-Bearing Pad', fcu: 45, fy: 500, cover: 50, Lx_m: 2.8, Ly_m: 2.8, h: 900, soilDepth_m: 0.6, cx: 600, cy: 600, eccentric: false, ex_col_mm: 0, ey_col_mm: 0, qAllow_kPa: 600, Nsls_kN: 3400, Mxsls_kNm: 180, Mysls_kNm: 90, Nuls_kN: 4950, Mxuls_kNm: 260, Myuls_kNm: 130, diaX: 25, spacingX: 150, diaY: 25, spacingY: 150 }
     },
     {
-      labelEn: 'Rectangular Moment Footing', labelZh: '矩形抗傾覆獨立基礎',
-      data: { ref: 'F3 — Moment Frame Footing', fcu: 40, fy: 500, cover: 50, Lx_m: 4.0, Ly_m: 2.6, h: 800, soilDepth_m: 0.5, cx: 500, cy: 400, qAllow_kPa: 220, Nsls_kN: 1450, Mxsls_kNm: 320, Mysls_kNm: 40, Nuls_kN: 2100, Mxuls_kNm: 465, Myuls_kNm: 60, diaX: 20, spacingX: 125, diaY: 16, spacingY: 150 }
+      labelEn: 'Moment Balanced Offset Pad', labelZh: '偏心平衡彎矩柱基',
+      data: { ref: 'F4 — Moment-Balanced Pad', fcu: 40, fy: 500, cover: 50, Lx_m: 4.0, Ly_m: 2.8, h: 800, soilDepth_m: 0.5, cx: 500, cy: 450, eccentric: true, ex_col_mm: -220, ey_col_mm: 0, qAllow_kPa: 220, Nsls_kN: 1450, Mxsls_kNm: 320, Mysls_kNm: 40, Nuls_kN: 2100, Mxuls_kNm: 465, Myuls_kNm: 60, diaX: 20, spacingX: 125, diaY: 16, spacingY: 150 }
     }
   ],
   stair: [
@@ -551,6 +555,18 @@ function renderSidebar() {
           <div class="field"><label>Col cy</label><input type="number" data-k="cy" value="${d.cy}" step="50"/></div>
           <div class="field"><label>Soil (m)</label><input type="number" data-k="soilDepth_m" value="${d.soilDepth_m}" step="0.1"/></div>
         </div>
+        <hr class="sub-divider" />
+        <label class="check-toggle-row">
+          <input type="checkbox" data-k="eccentric" ${d.eccentric ? 'checked' : ''} />
+          <span>${state.lang === 'zh' ? '柱身偏心（柱不位於基礎中心）' : 'Column Not at Center (Eccentric Offset)'}</span>
+        </label>
+        ${d.eccentric ? `
+          <div class="grid-2">
+            <div class="field"><label>Offset ex (mm, +R/−L)</label><input type="number" data-k="ex_col_mm" value="${d.ex_col_mm}" step="25"/></div>
+            <div class="field"><label>Offset ey (mm, +T/−B)</label><input type="number" data-k="ey_col_mm" value="${d.ey_col_mm}" step="25"/></div>
+          </div>
+          <div class="mini-note">Offset from footing center. Max ±${Math.round(Math.max(0, (d.Lx_m * 1000 - d.cx) / 2))} mm (X), ±${Math.round(Math.max(0, (d.Ly_m * 1000 - d.cy) / 2))} mm (Y).</div>
+        ` : ''}
       </div>
 
       <div class="input-group-card">
@@ -658,16 +674,18 @@ function renderSidebar() {
   // Bind all inputs/selects
   $('sidebarPanel').querySelectorAll('[data-k]').forEach(el => {
     const key = el.dataset.k;
-    const evt = el.tagName === 'SELECT' ? 'change' : 'input';
+    const evt = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
     el.addEventListener(evt, () => {
-      if (el.type === 'number' || (el.tagName === 'SELECT' && !isNaN(Number(el.value)))) {
+      if (el.type === 'checkbox') {
+        state[mod][key] = el.checked;
+      } else if (el.type === 'number' || (el.tagName === 'SELECT' && !isNaN(Number(el.value)))) {
         const val = parseFloat(el.value);
         if (Number.isFinite(val)) state[mod][key] = val;
       } else {
         state[mod][key] = el.value;
       }
       // Re-render sidebar only if conditional UI sections changed
-      if (key === 'beamType' || key === 'slabType') renderSidebar();
+      if (key === 'beamType' || key === 'slabType' || key === 'eccentric') renderSidebar();
       recalculateAndRender();
     });
   });
@@ -1081,30 +1099,46 @@ function renderPunchingResults(d, res) {
   `;
 }
 
-// -------------------- PAD FOOTING VIEW --------------------
+// Helper: render symbolic formula + numeric substitution steps (visible in UI & PDF print)
+function formulaBlockHtml(steps) {
+  if (!steps || !steps.length) return '';
+  return `
+    <div class="formula-list">
+      ${steps.map(s => `
+        <div class="formula-step">
+          <div class="formula-label">${s.label}</div>
+          <div class="formula-eq">${s.formula}</div>
+          <div class="formula-sub">= ${s.sub}</div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+// -------------------- PAD FOOTING VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderFootingResults(d, res) {
-  const g = res.geometry, br = res.bearing, fl = res.flexure, ow = res.oneWayShear, pn = res.punching;
+  const g = res.geometry, br = res.bearing, fl = res.flexure, ow = res.oneWayShear, pn = res.punching, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
-    `${d.ref} — ${g.Lx_m}m × ${g.Ly_m}m × ${g.h}mm C${d.fcu}`,
+    `${d.ref} — ${g.Lx_m}m × ${g.Ly_m}m × ${g.h}mm C${d.fcu}${g.eccentric ? ` (Eccentric ex=${g.ex_mm}, ey=${g.ey_mm}mm)` : ' (Concentric)'}`,
     res,
     [['qmax (SLS)', `${br.qMax_sls}/${br.qAllow_kPa} kPa`], ['Mesh X/Y', `T${d.diaX}-${d.spacingX} / T${d.diaY}-${d.spacingY}`], ['Punch v1/vc', `${pn.v1}/${pn.vcPunch} MPa`]]
   );
 
   const summaryBoxes = [
+    ['Col Offset (ex, ey)', `${g.ex_mm}, ${g.ey_mm}`, 'mm'],
+    ['Projections aX (L/R)', `${g.aX_left} / ${g.aX_right}`, 'm'],
+    ['Projections aY (B/T)', `${g.aY_bot} / ${g.aY_top}`, 'm'],
     ['Self-Weight + Soil', g.Wself_kN, 'kN'],
     ['SLS qmax / qmin', `${br.qMax_sls} / ${br.qMin_sls}`, 'kPa'],
-    ['ULS Peak qu', br.qu_peak, 'kPa'],
+    ['Kern Ratio (≤1.0)', br.kernRatio, br.hasUplift ? 'UPLIFT' : 'OK'],
     ['Eff. Depth dx / dy', `${g.dx} / ${g.dy}`, 'mm'],
-    ['Face Moment Mx / My', `${fl.MxFace} / ${fl.MyFace}`, 'kNm/m'],
-    ['As,prov X / Y', `${fl.flexX.AsProv} / ${fl.flexY.AsProv}`, 'mm²/m'],
-    ['1-Way Shear vx / vy', `${ow.v1x} / ${ow.v1y}`, 'MPa'],
-    ['Punch Face v0', pn.v0, `MPa (≤${pn.vMax})`],
-    ['Punch 1.5d v1', pn.v1, `MPa (≤${pn.vcPunch})`]
+    ['Face Mx / My', `${fl.MxFace} / ${fl.MyFace}`, 'kNm/m'],
+    ['Anchorage lbd (X/Y)', `${dt.lbdX_mm} / ${dt.lbdY_mm}`, 'mm']
   ];
 
   $('overviewGrid').innerHTML = `
     <div class="card">
-      <div class="card-header"><h2 class="card-title">Footing Elevation &amp; Plan</h2><span class="clause-tag">Cl. 6.7</span></div>
+      <div class="card-header"><h2 class="card-title">Footing Elevation, Pressure &amp; Plan</h2><span class="clause-tag">Cl. 6.7</span></div>
       ${renderFootingSVG(d, res)}
     </div>
     <div class="card">
@@ -1112,49 +1146,70 @@ function renderFootingResults(d, res) {
       <div class="props-grid">
         ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
       </div>
+      <div class="print-only-block" style="margin-top:10px;">
+        <table class="calc-table">
+          <tr><td><strong>Design Inputs (Materials &amp; Soil)</strong></td><td>fcu = C${d.fcu}, fy = ${d.fy} MPa, cover = ${d.cover} mm, q_allow = ${d.qAllow_kPa} kPa, soil = ${d.soilDepth_m} m</td></tr>
+          <tr><td><strong>Footing &amp; Column Geometry</strong></td><td>Lx = ${g.Lx_m} m, Ly = ${g.Ly_m} m, h = ${g.h} mm; Col = ${g.cx}×${g.cy} mm; Offset (ex, ey) = (${g.ex_mm}, ${g.ey_mm}) mm</td></tr>
+          <tr><td><strong>SLS Column Actions</strong></td><td>N_SLS = ${d.Nsls_kN} kN, Mx_SLS = ${d.Mxsls_kNm} kNm, My_SLS = ${d.Mysls_kNm} kNm</td></tr>
+          <tr><td><strong>ULS Column Actions</strong></td><td>N_ULS = ${d.Nuls_kN} kN, Mx_ULS = ${d.Mxuls_kNm} kNm, My_ULS = ${d.Myuls_kNm} kNm</td></tr>
+          <tr><td><strong>Bottom Rebar Provision</strong></td><td>X-dir: T${d.diaX}-${d.spacingX} (${fl.flexX.AsProv} mm²/m), Y-dir: T${d.diaY}-${d.spacingY} (${fl.flexY.AsProv} mm²/m)</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card ${br.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. SLS Bearing Pressure &amp; Uplift</h3><div class="check-clause">Geotechnical Serviceability Check</div></div>${badgeHtml(br.pass)}</div>
+    <div class="check-card full-span ${br.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. SLS Soil Bearing Pressure, Eccentricity &amp; Uplift Check</h3><div class="check-clause">Geotechnical Serviceability — 4-Corner Pressure &amp; Middle-Third Kern</div></div>${badgeHtml(br.pass)}</div>
       ${urBarHtml(br.ur)}
       <table class="calc-table">
-        <tr><td>Footing + Backfill Self-Weight</td><td>${g.Wself_kN} kN (avg ${br.qAvg_sls} kPa)</td></tr>
-        <tr><td>Maximum Bearing Pressure qmax</td><td><strong>${br.qMax_sls} kPa</strong> (≤ ${br.qAllow_kPa} kPa)</td></tr>
-        <tr><td>Minimum Pressure qmin (Uplift Check)</td><td>${br.qMin_sls} kPa (${br.hasUplift ? 'UPLIFT!' : 'No Tension'})</td></tr>
+        <tr><td>Total SLS Moments (incl. N·e_col) Mx,tot / My,tot</td><td>${br.Mxtot_sls} / ${br.Mytot_sls} kNm</td></tr>
+        <tr><td>Maximum Bearing Pressure qmax vs qallow</td><td><strong>${br.qMax_sls} kPa</strong> (≤ ${br.qAllow_kPa} kPa)</td></tr>
+        <tr><td>Minimum Corner Pressure qmin (Kern Ratio = ${br.kernRatio})</td><td>${br.qMin_sls} kPa (${br.hasUplift ? 'UPLIFT!' : 'Full Compression'})</td></tr>
       </table>
-      ${br.hasUplift ? `<div class="calc-note fail">Base tension/uplift detected (qmin < 0). Increase footing dimensions Lx / Ly.</div>` : ''}
+      ${formulaBlockHtml(fs.bearing)}
+      <div class="calc-note ${br.hasUplift ? 'fail' : ''}">${br.upliftNote}</div>
     </div>
 
-    <div class="check-card ${fl.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. ULS Flexure at Column Face (X &amp; Y)</h3><div class="check-clause">Cl. 6.7.2 &amp; Cl. 6.1.2.4 (As,min = ${fl.AsMin} mm²/m)</div></div>${badgeHtml(fl.pass)}</div>
+    <div class="check-card full-span ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. ULS Flexural Design at Column Faces (All 4 Faces Checked)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.7.2, Cl. 6.1.2.4 &amp; Table 9.1 (As,min = ${fl.AsMin} mm²/m)</div></div>${badgeHtml(fl.pass)}</div>
       ${urBarHtml(fl.ur)}
       <table class="calc-table">
-        <tr><td>X-Dir: Mx = ${fl.MxFace} kNm/m → As,req / prov</td><td>${fl.flexX.AsDesign} / <strong>${fl.flexX.AsProv} mm²/m</strong></td></tr>
-        <tr><td>Y-Dir: My = ${fl.MyFace} kNm/m → As,req / prov</td><td>${fl.flexY.AsDesign} / <strong>${fl.flexY.AsProv} mm²/m</strong></td></tr>
-        <tr><td>Suggested Economical X / Y</td><td>${fl.flexX.suggested.split(' ')[0]} / ${fl.flexY.suggested.split(' ')[0]}</td></tr>
+        <tr><td>X-Dir (${fl.govSideX} Face): Mx = ${fl.MxFace} kNm/m → As,design / As,prov</td><td>${fl.flexX.AsDesign} / <strong>${fl.flexX.AsProv} mm²/m</strong> (UR=${fl.flexX.ur})</td></tr>
+        <tr><td>Y-Dir (${fl.govSideY} Face): My = ${fl.MyFace} kNm/m → As,design / As,prov</td><td>${fl.flexY.AsDesign} / <strong>${fl.flexY.AsProv} mm²/m</strong> (UR=${fl.flexY.ur})</td></tr>
+        <tr><td>Suggested Economical X / Y Mesh</td><td>${fl.flexX.suggested} / ${fl.flexY.suggested}</td></tr>
       </table>
+      ${formulaBlockHtml(fs.flexure)}
     </div>
 
-    <div class="check-card ${ow.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. One-Way Beam Shear (at 1.0d)</h3><div class="check-clause">Cl. 6.7.3 &amp; Table 6.3</div></div>${badgeHtml(ow.pass)}</div>
+    <div class="check-card full-span ${ow.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. ULS One-Way Beam Shear Check (at 1.0d from Column Faces)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.7.3 &amp; Table 6.3</div></div>${badgeHtml(ow.pass)}</div>
       ${urBarHtml(ow.ur)}
       <table class="calc-table">
-        <tr><td>X-Dir Shear at 1.0dx: v1x vs vc</td><td>${ow.v1x} vs <strong>${ow.vcX} N/mm²</strong> (V=${ow.V1x_kN_m} kN/m)</td></tr>
-        <tr><td>Y-Dir Shear at 1.0dy: v1y vs vc</td><td>${ow.v1y} vs <strong>${ow.vcY} N/mm²</strong> (V=${ow.V1y_kN_m} kN/m)</td></tr>
+        <tr><td>X-Dir (${ow.govShearSideX} Face, 1.0dx): v1x vs vc,x</td><td>${ow.v1x} vs <strong>${ow.vcX} N/mm²</strong> (V1x = ${ow.V1x_kN_m} kN/m)</td></tr>
+        <tr><td>Y-Dir (${ow.govShearSideY} Face, 1.0dy): v1y vs vc,y</td><td>${ow.v1y} vs <strong>${ow.vcY} N/mm²</strong> (V1y = ${ow.V1y_kN_m} kN/m)</td></tr>
       </table>
+      ${formulaBlockHtml(fs.oneWayShear)}
     </div>
 
-    <div class="check-card ${pn.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. Two-Way Punching Shear (Face &amp; 1.5d)</h3><div class="check-clause">Cl. 6.7.3 &amp; Cl. 6.1.5</div></div>${badgeHtml(pn.pass)}</div>
+    <div class="check-card full-span ${pn.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. ULS Two-Way Punching Shear (Column Face u0 &amp; Clipped 1.5d Perimeter u1)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.7.3 &amp; Cl. 6.1.5</div></div>${badgeHtml(pn.pass)}</div>
       ${urBarHtml(pn.ur)}
       <table class="calc-table">
-        <tr><td>Column Face (u0=${pn.u0}mm): v0 vs vmax</td><td>${pn.v0} vs <strong>${pn.vMax} N/mm²</strong></td></tr>
-        <tr><td>1.5d Perimeter (u1=${pn.u1}mm): Net Vpunch</td><td>${pn.Vpunch_kN} kN (A_in = ${pn.A_inside_m2} m²)</td></tr>
-        <tr><td>1.5d Shear Stress v1 vs vc</td><td>${pn.v1} vs <strong>${pn.vcPunch} N/mm²</strong></td></tr>
+        <tr><td>Column Face (u0 = ${pn.u0} mm): v0 vs vmax</td><td>${pn.v0} vs <strong>${pn.vMax} N/mm²</strong></td></tr>
+        <tr><td>Clipped 1.5d Perimeter (active u1 = ${pn.u1} mm): Net Vpunch</td><td>${pn.Vpunch_kN} kN (A_in = ${pn.A_inside_m2} m²)</td></tr>
+        <tr><td>1.5d Punching Shear Stress v1 vs vc</td><td>${pn.v1} vs <strong>${pn.vcPunch} N/mm²</strong></td></tr>
       </table>
-      ${pn.outsideFtg ? `<div class="calc-note">1.5d perimeter lies outside footing boundary — punching at 1.5d does not govern.</div>` : ''}
+      ${formulaBlockHtml(fs.punching)}
+    </div>
+
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>5. Anchorage Length, Rebar Banding &amp; Spacing Detailing</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 8.4 (Table 8.3), Cl. 6.7.2.2 &amp; Cl. 9.3</div></div>${badgeHtml(dt.pass, dt.needsHookX || dt.needsHookY || fl.needsBandX || fl.needsBandY)}</div>
+      <table class="calc-table">
+        <tr><td>Tension Anchorage lbd,x / lbd,y (fbu = ${dt.fbu} MPa)</td><td>${dt.lbdX_mm} / ${dt.lbdY_mm} mm (Avail: ${dt.availAnchX_mm} / ${dt.availAnchY_mm} mm)</td></tr>
+        <tr><td>Bar Spacing X / Y vs Max Limit (≤ ${dt.maxSp} mm)</td><td>${d.spacingX} / ${d.spacingY} mm</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.detailing)}
     </div>
   `;
 }

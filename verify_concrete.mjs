@@ -116,15 +116,34 @@ const punch2 = checkPunchingCoP2013(punch2In);
 assert(punch2.perimeter1.needsLinks === true && punch2.perimeter1.totalReinforcedPerimeters >= 2, `Heavy interior triggers punching links (${punch2.perimeter1.totalReinforcedPerimeters} rings)`);
 assert(punch2.summary.pass === true, `Heavy interior punching with 20-T12 links passes (UR=${punch2.summary.maxUR})`);
 
-// 8. PAD FOOTING TESTS (Cl. 6.7 — SLS Bearing, ULS Flexure, 1.0d Shear, 1.5d Punching)
-const ftg1In = { fcu: 40, fy: 500, cover: 50, Lx_m: 3.2, Ly_m: 3.2, h: 750, soilDepth_m: 0.5, cx: 500, cy: 500, qAllow_kPa: 250, Nsls_kN: 1650, Mxsls_kNm: 120, Mysls_kNm: 60, Nuls_kN: 2400, Mxuls_kNm: 175, Myuls_kNm: 90, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150 };
+// 8. PAD FOOTING TESTS (Cl. 6.7 — Concentric, Eccentric, Moment-Balanced, Clipped 1.5d, Formula Sheets)
+const ftg1In = { fcu: 40, fy: 500, cover: 50, Lx_m: 3.2, Ly_m: 3.2, h: 750, soilDepth_m: 0.5, cx: 500, cy: 500, eccentric: false, ex_col_mm: 0, ey_col_mm: 0, qAllow_kPa: 250, Nsls_kN: 1650, Mxsls_kNm: 120, Mysls_kNm: 60, Nuls_kN: 2400, Mxuls_kNm: 175, Myuls_kNm: 90, diaX: 20, spacingX: 150, diaY: 20, spacingY: 150 };
 const ftg1 = checkFootingCoP2013(ftg1In);
-// Hand calc: Wself = (24.5*0.75 + 19*0.5)*10.24 = 285.44 kN; qAvg = (1650+285.44)/10.24 = 189.0 kPa; qMx = 6*120/32.768 = 21.97; qMy = 10.99; qMax = 222.0 kPa
 approx(ftg1.geometry.Wself_kN, 285.4, 0.5, 'Footing self-weight + soil');
 approx(ftg1.bearing.qMax_sls, 222.0, 0.5, 'Footing SLS qmax');
 assert(ftg1.bearing.hasUplift === false, 'Footing has no uplift');
 assert(ftg1.summary.pass === true, `Typical square pad footing passes (UR=${ftg1.summary.maxUR})`);
-assert(!renderFootingSVG(ftg1In, ftg1).includes('NaN'), 'Footing CAD SVG valid');
+assert(ftg1.formulaSheets.bearing.length === 4 && ftg1.formulaSheets.flexure.length === 4 && ftg1.formulaSheets.punching.length === 3, 'Footing formulaSheets populated for PDF output');
+assert(!renderFootingSVG(ftg1In, ftg1).includes('NaN'), 'Concentric Footing CAD SVG valid');
+
+// Eccentric off-center column (ex = +350 mm)
+const ftgEccIn = { fcu: 40, fy: 500, cover: 50, Lx_m: 3.8, Ly_m: 3.0, h: 850, soilDepth_m: 0.5, cx: 500, cy: 500, eccentric: true, ex_col_mm: 350, ey_col_mm: 0, qAllow_kPa: 280, Nsls_kN: 1500, Mxsls_kNm: -180, Mysls_kNm: 40, Nuls_kN: 2200, Mxuls_kNm: -260, Myuls_kNm: 60, diaX: 20, spacingX: 125, diaY: 20, spacingY: 150 };
+const ftgEcc = checkFootingCoP2013(ftgEccIn);
+approx(ftgEcc.geometry.aX_left, 2.00, 0.5, 'Eccentric footing left projection aX_left=2.0m');
+approx(ftgEcc.geometry.aX_right, 1.30, 0.5, 'Eccentric footing right projection aX_right=1.3m');
+approx(ftgEcc.bearing.Mxtot_sls, 345.0, 0.5, 'Eccentric induced total SLS moment = -180 + 1500*0.35 = 345 kNm');
+assert(ftgEcc.summary.pass === true, `Eccentric column footing passes (UR=${ftgEcc.summary.maxUR})`);
+assert(!renderFootingSVG(ftgEccIn, ftgEcc).includes('NaN'), 'Eccentric Footing CAD SVG valid');
+
+// Moment-balanced negative offset (ex = -220 mm cancels +320 kNm moment -> Mx_tot ~ 1 kNm)
+const ftgBalIn = { fcu: 40, fy: 500, cover: 50, Lx_m: 4.0, Ly_m: 2.8, h: 800, soilDepth_m: 0.5, cx: 500, cy: 450, eccentric: true, ex_col_mm: -220, ey_col_mm: 0, qAllow_kPa: 220, Nsls_kN: 1450, Mxsls_kNm: 320, Mysls_kNm: 40, Nuls_kN: 2100, Mxuls_kNm: 465, Myuls_kNm: 60, diaX: 20, spacingX: 125, diaY: 16, spacingY: 150 };
+const ftgBal = checkFootingCoP2013(ftgBalIn);
+approx(ftgBal.bearing.Mxtot_sls, 1.0, 10.0, 'Moment-balanced offset reduces Mx_tot to ~1 kNm');
+assert(ftgBal.summary.pass === true, `Moment-balanced eccentric footing passes (UR=${ftgBal.summary.maxUR})`);
+
+// Edge-flush column test: clips right side of 1.5d punching perimeter cleanly
+const ftgEdge = checkFootingCoP2013({ ...ftgEccIn, ex_col_mm: 1650 });
+assert(ftgEdge.punching.clipBox.actRight === false && ftgEdge.punching.clipBox.actLeft === true, 'Edge-flush eccentric column clips open 1.5d punching perimeter');
 
 // 9. RC STAIRCASE TESTS (Cl. 6.6 & Cl. 6.6.2.1 +15% L/d Bonus)
 const stair1In = { fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaDist: 10, spacingDist: 200 };

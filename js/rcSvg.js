@@ -395,50 +395,94 @@ export function renderPunchingSVG(inputs, res) {
   return `<svg viewBox="0 0 ${W} ${H}" class="cad-svg">${DIM_DEFS}<rect width="${W}" height="${H}" fill="url(#draftGrid)" rx="6"/>${slabBg}${perim1Svg}${linkRingsSvg}${colSvg}${labels}</svg>`;
 }
 
-// ==================== 7. PAD FOOTING PLAN & ELEVATION CAD ====================
+// ==================== 7. PAD FOOTING PLAN & ELEVATION CAD (CONCENTRIC & ECCENTRIC) ====================
 export function renderFootingSVG(inputs, res) {
-  const W = 340, H = 265;
+  const W = 340, H = 300;
   const g = res.geometry;
+  const br = res.bearing;
   const fill = res.summary.pass ? 'url(#concFill)' : 'url(#concFail)';
-
-  // Top half: Elevation (y: 14..118)
-  const scaleE = Math.min(220 / (g.Lx_m * 1000), 62 / Math.max(g.h, 300));
-  const fW = g.Lx_m * 1000 * scaleE;
-  const fH = Math.max(24, g.h * scaleE);
-  const cW = Math.max(16, g.cx * scaleE);
   const cx = W / 2;
-  const fL = cx - fW / 2;
-  const fBot = 104;
-  const fTop = fBot - fH;
 
-  const elevSvg = `
-    <rect x="${cx - cW / 2}" y="${fTop - 26}" width="${cW}" height="26" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.3"/>
-    <rect x="${fL}" y="${fTop}" width="${fW}" height="${fH}" fill="${fill}" stroke="#0F172A" stroke-width="1.6"/>
-    <line x1="${fL + 5}" y1="${fBot - 6}" x2="${fL + fW - 5}" y2="${fBot - 6}" stroke="#DC2626" stroke-width="2.2"/>
-    <line x1="${fL - 12}" y1="${fBot + 3}" x2="${fL + fW + 12}" y2="${fBot + 3}" stroke="#92400E" stroke-width="1.5" stroke-dasharray="4,2"/>
-    ${dimArrow(fL - 16, fTop, fL - 16, fBot, `h=${g.h}`, fL - 20, (fTop + fBot) / 2 + 3, 'end')}
-    <text x="${cx}" y="${fTop - 30}" text-anchor="middle" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">N_ULS = ${inputs.Nuls_kN} kN (col ${g.cx}×${g.cy})</text>
+  // Top half: Elevation + SLS Soil Bearing Pressure Diagram (y: 12..142)
+  const scaleE = Math.min(216 / (g.Lx_m * 1000), 48 / Math.max(g.h, 300));
+  const fW = g.Lx_m * 1000 * scaleE;
+  const fH = Math.max(22, g.h * scaleE);
+  const cW = Math.max(14, g.cx * scaleE);
+  const fL = cx - fW / 2;
+  const fR = fL + fW;
+  const fBot = 92;
+  const fTop = fBot - fH;
+  const colCxE = cx + g.ex_mm * scaleE;
+
+  // Bearing pressure polygon beneath footing
+  const qScaleMax = Math.max(Math.abs(br.qLeft_sls), Math.abs(br.qRight_sls), br.qAllow_kPa, 10);
+  const maxBarH = 28;
+  const hL = Math.max(0, (br.qLeft_sls / qScaleMax) * maxBarH);
+  const hR = Math.max(0, (br.qRight_sls / qScaleMax) * maxBarH);
+  const qBaseY = fBot + 4;
+  const qColor = br.hasUplift ? '#DC2626' : '#0F766E';
+  const pressurePoly = `
+    <polygon points="${fL},${qBaseY} ${fR},${qBaseY} ${fR},${(qBaseY + hR).toFixed(1)} ${fL},${(qBaseY + hL).toFixed(1)}" fill="${qColor}" fill-opacity="0.16" stroke="${qColor}" stroke-width="1.2"/>
+    <text x="${fL}" y="${(qBaseY + maxBarH + 10).toFixed(1)}" text-anchor="start" font-size="8.5" font-family="ui-monospace, monospace" font-weight="600" fill="${qColor}">qL=${br.qLeft_sls}</text>
+    <text x="${fR}" y="${(qBaseY + maxBarH + 10).toFixed(1)}" text-anchor="end" font-size="8.5" font-family="ui-monospace, monospace" font-weight="600" fill="${qColor}">qR=${br.qRight_sls} kPa</text>
   `;
 
-  // Bottom half: Plan with 1.0d shear & 1.5d punching perimeters (y: 128..244)
-  const scaleP = Math.min(200 / (g.Lx_m * 1000), 94 / (g.Ly_m * 1000));
+  const eccMarkerE = g.eccentric
+    ? `<line x1="${cx}" y1="${fTop - 16}" x2="${cx}" y2="${fBot + 2}" stroke="#64748B" stroke-dasharray="3,2" stroke-width="0.9"/>
+       <line x1="${colCxE}" y1="${fTop - 22}" x2="${colCxE}" y2="${fBot + 2}" stroke="#DC2626" stroke-dasharray="3,2" stroke-width="0.9"/>
+       <text x="${fR + 6}" y="${fTop - 6}" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace" fill="#B91C1C">ex=${g.ex_mm}</text>`
+    : '';
+
+  const elevSvg = `
+    <rect x="${(colCxE - cW / 2).toFixed(1)}" y="${fTop - 24}" width="${cW.toFixed(1)}" height="24" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.3"/>
+    <rect x="${fL.toFixed(1)}" y="${fTop.toFixed(1)}" width="${fW.toFixed(1)}" height="${fH.toFixed(1)}" fill="${fill}" stroke="#0F172A" stroke-width="1.6"/>
+    <line x1="${fL + 5}" y1="${fBot - 5}" x2="${fR - 5}" y2="${fBot - 5}" stroke="#DC2626" stroke-width="2.2"/>
+    ${eccMarkerE}
+    ${pressurePoly}
+    ${dimArrow(fL - 15, fTop, fL - 15, fBot, `h=${g.h}`, fL - 19, (fTop + fBot) / 2 + 3, 'end')}
+    <text x="${cx}" y="14" text-anchor="middle" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">N_ULS=${inputs.Nuls_kN}kN · Col ${g.cx}×${g.cy}${g.eccentric ? ` (ex=${g.ex_mm}, ey=${g.ey_mm})` : ' (Centered)'}</text>
+  `;
+
+  // Bottom half: Plan with exact eccentric column, clipped 1.5d punching perimeter, & governing 1.0d shear line
+  const scaleP = Math.min(200 / (g.Lx_m * 1000), 96 / (g.Ly_m * 1000));
   const pW = g.Lx_m * 1000 * scaleP;
   const pH = g.Ly_m * 1000 * scaleP;
   const pL = cx - pW / 2;
-  const pCy = 184;
+  const pCy = 212;
   const pT = pCy - pH / 2;
 
   const colPW = g.cx * scaleP;
   const colPH = g.cy * scaleP;
-  const u1W = Math.min(pW, (g.cx + 3 * g.dAvg) * scaleP);
-  const u1H = Math.min(pH, (g.cy + 3 * g.dAvg) * scaleP);
-  const x1d = cx + (g.cx / 2 + g.dx) * scaleP;
+  const colCxP = cx + g.ex_mm * scaleP;
+  const colCyP = pCy - g.ey_mm * scaleP; // +ey is upward (top) in engineering plan
+
+  // Exact clipped 1.5d box
+  const cb = res.punching.clipBox;
+  const u1L = cx + cb.clipXL * scaleP;
+  const u1R = cx + cb.clipXR * scaleP;
+  const u1T = pCy - cb.clipYT * scaleP;
+  const u1B = pCy - cb.clipYB * scaleP;
+  const punchLines = `
+    <rect x="${u1L.toFixed(1)}" y="${u1T.toFixed(1)}" width="${Math.max(0, u1R - u1L).toFixed(1)}" height="${Math.max(0, u1B - u1T).toFixed(1)}" fill="#2563EB" fill-opacity="0.1"/>
+    ${cb.actLeft  ? `<line x1="${u1L.toFixed(1)}" y1="${u1T.toFixed(1)}" x2="${u1L.toFixed(1)}" y2="${u1B.toFixed(1)}" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="5,3"/>` : ''}
+    ${cb.actRight ? `<line x1="${u1R.toFixed(1)}" y1="${u1T.toFixed(1)}" x2="${u1R.toFixed(1)}" y2="${u1B.toFixed(1)}" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="5,3"/>` : ''}
+    ${cb.actTop   ? `<line x1="${u1L.toFixed(1)}" y1="${u1T.toFixed(1)}" x2="${u1R.toFixed(1)}" y2="${u1T.toFixed(1)}" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="5,3"/>` : ''}
+    ${cb.actBot   ? `<line x1="${u1L.toFixed(1)}" y1="${u1B.toFixed(1)}" x2="${u1R.toFixed(1)}" y2="${u1B.toFixed(1)}" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="5,3"/>` : ''}
+  `;
+
+  // Governing 1.0d beam shear line along X
+  const x1dPos = res.oneWayShear.govShearSideX === 'Right'
+    ? colCxP + (g.cx / 2 + g.dx) * scaleP
+    : colCxP - (g.cx / 2 + g.dx) * scaleP;
+  const show1d = x1dPos > pL + 2 && x1dPos < pL + pW - 2;
 
   const planSvg = `
-    <rect x="${pL}" y="${pT}" width="${pW}" height="${pH}" fill="${fill}" stroke="#0F172A" stroke-width="1.5"/>
-    <rect x="${cx - u1W / 2}" y="${pCy - u1H / 2}" width="${u1W}" height="${u1H}" fill="#2563EB" fill-opacity="0.1" stroke="#1D4ED8" stroke-width="1.4" stroke-dasharray="5,3"/>
-    ${x1d < pL + pW ? `<line x1="${x1d}" y1="${pT}" x2="${x1d}" y2="${pT + pH}" stroke="#059669" stroke-width="1.5" stroke-dasharray="3,2"/>` : ''}
-    <rect x="${cx - colPW / 2}" y="${pCy - colPH / 2}" width="${colPW}" height="${colPH}" fill="#CBD5E1" stroke="#DC2626" stroke-width="1.5"/>
+    <rect x="${pL.toFixed(1)}" y="${pT.toFixed(1)}" width="${pW.toFixed(1)}" height="${pH.toFixed(1)}" fill="${fill}" stroke="#0F172A" stroke-width="1.5"/>
+    <line x1="${cx}" y1="${pT - 5}" x2="${cx}" y2="${pT + pH + 5}" stroke="#94A3B8" stroke-dasharray="4,3" stroke-width="0.8"/>
+    <line x1="${pL - 5}" y1="${pCy}" x2="${pL + pW + 5}" y2="${pCy}" stroke="#94A3B8" stroke-dasharray="4,3" stroke-width="0.8"/>
+    ${punchLines}
+    ${show1d ? `<line x1="${x1dPos.toFixed(1)}" y1="${pT.toFixed(1)}" x2="${x1dPos.toFixed(1)}" y2="${(pT + pH).toFixed(1)}" stroke="#059669" stroke-width="1.6" stroke-dasharray="3,2"/>` : ''}
+    <rect x="${(colCxP - colPW / 2).toFixed(1)}" y="${(colCyP - colPH / 2).toFixed(1)}" width="${colPW.toFixed(1)}" height="${colPH.toFixed(1)}" fill="#CBD5E1" stroke="#DC2626" stroke-width="1.6"/>
     ${dimArrow(pL, pT + pH + 14, pL + pW, pT + pH + 14, `Lx=${g.Lx_m}m × Ly=${g.Ly_m}m`, cx, pT + pH + 27, 'middle')}
     <text x="${pL + pW + 6}" y="${pCy - 6}" font-size="8.5" font-family="ui-monospace, monospace" fill="#1D4ED8">1.5d</text>
     <text x="${pL + pW + 6}" y="${pCy + 8}" font-size="8.5" font-family="ui-monospace, monospace" fill="#059669">1.0d</text>
