@@ -145,14 +145,21 @@ assert(ftgBal.summary.pass === true, `Moment-balanced eccentric footing passes (
 const ftgEdge = checkFootingCoP2013({ ...ftgEccIn, ex_col_mm: 1650 });
 assert(ftgEdge.punching.clipBox.actRight === false && ftgEdge.punching.clipBox.actLeft === true, 'Edge-flush eccentric column clips open 1.5d punching perimeter');
 
-// 9. RC STAIRCASE TESTS (Cl. 6.6 & Cl. 6.6.2.1 +15% L/d Bonus)
-const stair1In = { fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaDist: 10, spacingDist: 200 };
+// 9. RC STAIRCASE TESTS (Cl. 6.6, Support Top Hogging, Cl. 6.6.2.1 +15% Bonus, Anchorage & Formula Sheets)
+const stair1In = { fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaTop: 12, spacingTop: 150, diaDist: 10, spacingDist: 200 };
 const stair1 = checkStairCoP2013(stair1In);
-// Hand calc: Lflight = 2.5m, Leff = 4.1m, flightPct = 61.0% (>=60% -> +15% Cl. 6.6.2.1 bonus)
 approx(stair1.geometry.Leff_m, 4.1, 0.1, 'Staircase Leff');
+approx(stair1.loading.R1_kN_m, stair1.loading.R2_kN_m, 0.5, 'Symmetric staircase R1 == R2');
 assert(stair1.deflection.stairBonus === 1.15, `Staircase flight ${stair1.geometry.flightPct}% >= 60% gets +15% bonus (Cl. 6.6.2.1)`);
+assert(stair1.detailing.lbdMain_mm > 500 && stair1.detailing.lbdMain_mm < 700, `Staircase T16 C35 anchorage lbd=${stair1.detailing.lbdMain_mm}mm`);
+assert(stair1.formulaSheets.loading.length === 3 && stair1.formulaSheets.analysis.length === 3 && stair1.formulaSheets.flexure.length === 4, 'Staircase formulaSheets populated for PDF output');
 assert(stair1.summary.pass === true, `HK Escape Stair passes (UR=${stair1.summary.maxUR})`);
 assert(!renderStairSVG(stair1In, stair1).includes('NaN'), 'Staircase CAD SVG valid');
+
+// Continuous flight checks support top hogging moment Msup = 0.80 * Mss
+const stairCont = checkStairCoP2013({ ...stair1In, support: 'continuous', hw: 175, nTreads: 9, Lland1_m: 0.9, Lland2_m: 0.9, qk_kPa: 3.0, diaMain: 12, spacingMain: 125, diaTop: 12, spacingTop: 125 });
+assert(stairCont.loading.Msup_kNm_m > 0 && stairCont.flexure.AsDesignTop >= stairCont.flexure.AsMin, `Continuous flight computes support hogging Msup=${stairCont.loading.Msup_kNm_m} kNm/m`);
+assert(stairCont.summary.pass === true, `Continuous domestic stair passes (UR=${stairCont.summary.maxUR})`);
 
 // Verify flight < 60% does NOT receive +15% bonus
 const stairNoBonus = checkStairCoP2013({ ...stair1In, Lland1_m: 1.2, Lland2_m: 1.2 }); // 2.5 / 4.9 = 51.0% < 60%

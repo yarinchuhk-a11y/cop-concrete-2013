@@ -532,22 +532,31 @@ export function renderStairSVG(inputs, res) {
   pts.push(`${x1.toFixed(1)},${yBotBase.toFixed(1)}`);
   pts.push(`${x0.toFixed(1)},${yBotBase.toFixed(1)}`);
 
-  // Main bottom longitudinal reinforcement line
+  // Main bottom longitudinal reinforcement + crossed throat bars + top support bars
   const rebOff = Math.max(3, tPx * 0.25);
+  const topOff = Math.max(2.5, tPx * 0.22);
+  const crossExt = Math.min(18, (x2 - x1) * 0.16);
   const rebarLine = `
-    <polyline points="${x0 + 4},${yBotBase - rebOff} ${x1},${yBotBase - rebOff} ${x2},${yTopBase - rebOff} ${x3 - 4},${yTopBase - rebOff}" fill="none" stroke="#DC2626" stroke-width="2"/>
+    <line x1="${(x0 + 4).toFixed(1)}" y1="${(yBotBase - rebOff).toFixed(1)}" x2="${(x1 + crossExt).toFixed(1)}" y2="${(yBotBase - rebOff).toFixed(1)}" stroke="#DC2626" stroke-width="2"/>
+    <line x1="${(x1 - crossExt * 0.4).toFixed(1)}" y1="${(yBotBase - tPx + topOff).toFixed(1)}" x2="${(x2).toFixed(1)}" y2="${(yTopBase - rebOff).toFixed(1)}" stroke="#DC2626" stroke-width="2"/>
+    <line x1="${(x2).toFixed(1)}" y1="${(yTopBase - rebOff).toFixed(1)}" x2="${(x3 - 4).toFixed(1)}" y2="${(yTopBase - rebOff).toFixed(1)}" stroke="#DC2626" stroke-width="2"/>
+    <line x1="${(x0 + 4).toFixed(1)}" y1="${(yBotBase - tPx + topOff).toFixed(1)}" x2="${(x1 + crossExt * 0.6).toFixed(1)}" y2="${(yBotBase - tPx + topOff).toFixed(1)}" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,2"/>
+    <line x1="${(x2 - crossExt * 0.8).toFixed(1)}" y1="${(yTopBase - tPx + topOff).toFixed(1)}" x2="${(x3 - 4).toFixed(1)}" y2="${(yTopBase - tPx + topOff).toFixed(1)}" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,2"/>
   `;
 
-  // Support triangles
+  // Support triangles + reactions
   const supports = `
-    <polygon points="${x0 + 6},${yBotBase} ${x0},${yBotBase + 10} ${x0 + 12},${yBotBase + 10}" fill="#475569"/>
-    <polygon points="${x3 - 6},${yTopBase} ${x3 - 12},${yTopBase + 10} ${x3},${yTopBase + 10}" fill="#475569"/>
+    <polygon points="${(x0 + 6).toFixed(1)},${yBotBase} ${x0.toFixed(1)},${yBotBase + 10} ${(x0 + 12).toFixed(1)},${yBotBase + 10}" fill="#475569"/>
+    <polygon points="${(x3 - 6).toFixed(1)},${yTopBase} ${(x3 - 12).toFixed(1)},${yTopBase + 10} ${x3.toFixed(1)},${yTopBase + 10}" fill="#475569"/>
+    <text x="${(x0 + 6).toFixed(1)}" y="${yBotBase + 20}" text-anchor="middle" font-size="8.5" font-weight="600" font-family="ui-monospace, monospace" fill="#334155">R1=${res.loading.R1_kN_m}</text>
+    <text x="${(x3 - 6).toFixed(1)}" y="${yTopBase + 20}" text-anchor="middle" font-size="8.5" font-weight="600" font-family="ui-monospace, monospace" fill="#334155">R2=${res.loading.R2_kN_m}</text>
   `;
 
   const dims = `
-    ${dimArrow(x0, yBotBase + 22, x3, yBotBase + 22, `Leff = ${g.Leff_m} m (Flight ${g.flightPct}%)`, W / 2, yBotBase + 36, 'middle')}
-    <text x="${W / 2}" y="18" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">Waist hw=${g.hw}mm · R/G=${g.riser}/${g.going}mm (${g.slopeDeg}°)</text>
-    <text x="${(x1 + x2) / 2 + 12}" y="${(yBotBase + yTopBase) / 2 + 24}" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#B91C1C">Main: T${inputs.diaMain}-${inputs.spacingMain}</text>
+    ${dimArrow(x0, yBotBase + 30, x3, yBotBase + 30, `Leff = ${g.Leff_m}m (${g.Lland1_m}+${g.Lflight_m}+${g.Lland2_m})`, W / 2, yBotBase + 42, 'middle')}
+    <text x="${W / 2}" y="17" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">Waist hw=${g.hw}mm · R/G=${g.riser}/${g.going}mm (${g.slopeDeg}°)</text>
+    <text x="${((x1 + x2) / 2 + 12).toFixed(1)}" y="${((yBotBase + yTopBase) / 2 + 24).toFixed(1)}" font-size="9" font-weight="700" font-family="ui-monospace, monospace" fill="#B91C1C">Bot: T${inputs.diaMain}-${inputs.spacingMain}</text>
+    <text x="${((x1 + x2) / 2 + 12).toFixed(1)}" y="${((yBotBase + yTopBase) / 2 + 36).toFixed(1)}" font-size="9" font-weight="700" font-family="ui-monospace, monospace" fill="#047857">Top: T${inputs.diaTop || 12}-${inputs.spacingTop || 150}</text>
   `;
 
   return `

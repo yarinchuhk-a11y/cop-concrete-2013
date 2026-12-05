@@ -112,15 +112,15 @@ const PRESETS = {
   stair: [
     {
       labelEn: 'HK Escape Stair (4 kPa)', labelZh: '香港走火樓梯 (4 kPa)',
-      data: { ref: 'ST1 — Main Escape Staircase', fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaDist: 10, spacingDist: 200 }
+      data: { ref: 'ST1 — Main Escape Staircase', fcu: 35, fy: 500, cover: 25, support: 'simple', hw: 225, riser: 165, going: 250, nTreads: 10, Lland1_m: 0.8, Lland2_m: 0.8, finishes_kPa: 1.5, qk_kPa: 4.0, diaMain: 16, spacingMain: 150, diaTop: 12, spacingTop: 150, diaDist: 10, spacingDist: 200 }
     },
     {
       labelEn: 'Domestic Residential Stair', labelZh: '住宅標準樓梯 (3 kPa)',
-      data: { ref: 'ST2 — Residential Flight', fcu: 35, fy: 500, cover: 25, support: 'continuous', hw: 175, riser: 170, going: 250, nTreads: 9, Lland1_m: 0.9, Lland2_m: 0.9, finishes_kPa: 1.2, qk_kPa: 3.0, diaMain: 12, spacingMain: 125, diaDist: 10, spacingDist: 200 }
+      data: { ref: 'ST2 — Residential Flight', fcu: 35, fy: 500, cover: 25, support: 'continuous', hw: 175, riser: 170, going: 250, nTreads: 9, Lland1_m: 0.9, Lland2_m: 0.9, finishes_kPa: 1.2, qk_kPa: 3.0, diaMain: 12, spacingMain: 125, diaTop: 12, spacingTop: 125, diaDist: 10, spacingDist: 200 }
     },
     {
       labelEn: 'Long-Span Atrium Stair', labelZh: '大跨度大堂樓梯',
-      data: { ref: 'ST3 — Feature Atrium Stair', fcu: 40, fy: 500, cover: 25, support: 'simple', hw: 275, riser: 155, going: 280, nTreads: 12, Lland1_m: 1.0, Lland2_m: 1.0, finishes_kPa: 2.0, qk_kPa: 5.0, diaMain: 20, spacingMain: 125, diaDist: 12, spacingDist: 175 }
+      data: { ref: 'ST3 — Feature Atrium Stair', fcu: 40, fy: 500, cover: 25, support: 'simple', hw: 275, riser: 155, going: 280, nTreads: 12, Lland1_m: 1.0, Lland2_m: 1.0, finishes_kPa: 2.0, qk_kPa: 5.0, diaMain: 20, spacingMain: 125, diaTop: 16, spacingTop: 175, diaDist: 12, spacingDist: 175 }
     }
   ]
 };
@@ -642,12 +642,16 @@ function renderSidebar() {
       <div class="input-group-card">
         <div class="input-group-title">Waist Slab Reinforcement</div>
         <div class="grid-2">
-          <div class="field"><label>Main Bar Ø</label><select data-k="diaMain">${selectOptions([10,12,16,20,25], d.diaMain, 'T')}</select></div>
-          <div class="field"><label>Main Spacing</label><input type="number" data-k="spacingMain" value="${d.spacingMain}" step="25"/></div>
+          <div class="field"><label>Midspan Bot Ø</label><select data-k="diaMain">${selectOptions([10,12,16,20,25], d.diaMain, 'T')}</select></div>
+          <div class="field"><label>Bot Spacing (mm)</label><input type="number" data-k="spacingMain" value="${d.spacingMain}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Support Top Ø</label><select data-k="diaTop">${selectOptions([10,12,16,20,25], d.diaTop, 'T')}</select></div>
+          <div class="field"><label>Top Spacing (mm)</label><input type="number" data-k="spacingTop" value="${d.spacingTop}" step="25"/></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>Dist. Bar Ø</label><select data-k="diaDist">${selectOptions([10,12,16], d.diaDist, 'T')}</select></div>
-          <div class="field"><label>Dist. Spacing</label><input type="number" data-k="spacingDist" value="${d.spacingDist}" step="25"/></div>
+          <div class="field"><label>Dist. Spacing (mm)</label><input type="number" data-k="spacingDist" value="${d.spacingDist}" step="25"/></div>
         </div>
       </div>
     `;
@@ -1214,30 +1218,30 @@ function renderFootingResults(d, res) {
   `;
 }
 
-// -------------------- RC STAIRCASE VIEW --------------------
+// -------------------- RC STAIRCASE VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderStairResults(d, res) {
-  const g = res.geometry, ld = res.loading, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing;
+  const g = res.geometry, ld = res.loading, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
-    `${d.ref} — Waist hw=${g.hw}mm, Leff=${g.Leff_m}m C${d.fcu}`,
+    `${d.ref} — Waist hw=${g.hw}mm, Leff=${g.Leff_m}m (${g.support === 'continuous' ? 'Continuous' : 'Simply Supported'}) C${d.fcu}`,
     res,
-    [['Slope θ', `${g.slopeDeg}° (${g.nTreads}T)`], ['Main Steel', `T${d.diaMain}-${d.spacingMain}`], ['Cl. 6.6.2.1', df.stairBonus > 1 ? '+15% L/d Bonus' : 'Flight < 60%']]
+    [['Slope θ', `${g.slopeDeg}° (${g.nTreads}T)`], ['Bot / Top', `T${d.diaMain}-${d.spacingMain} / T${d.diaTop}-${d.spacingTop}`], ['Cl. 6.6.2.1', df.stairBonus > 1 ? '+15% L/d Bonus' : 'Flight < 60%']]
   );
 
   const summaryBoxes = [
     ['Effective Span Leff', g.Leff_m, 'm'],
-    ['Flight Length / %', `${g.Lflight_m} m`, `(${g.flightPct}%)`],
-    ['Eff. Depth d', g.d, 'mm'],
-    ['Flight ULS Load', ld.nFlight_kPa, 'kN/m²'],
-    ['Landing ULS Load', ld.nLand_kPa, 'kN/m²'],
-    ['Design Moment M', ld.Mdes_kNm_m, 'kNm/m'],
-    ['Max Shear Vmax', ld.Vmax_kN_m, 'kN/m'],
-    ['Suggested Main', fl.suggestedMain, ''],
-    ['L/d Actual / Allow', `${df.actualSpanDepth} / ${df.allowSpanDepth}`, '']
+    ['Flight / Total Rise', `${g.Lflight_m}m / ${g.Hflight_m}m`, `(${g.flightPct}%)`],
+    ['2R + G Comfort', g.twoRplusG, 'mm (550–700)'],
+    ['Flight / Land ULS', `${ld.nFlight_kPa} / ${ld.nLand_kPa}`, 'kN/m²'],
+    ['Reactions R1 / R2', `${ld.R1_kN_m} / ${ld.R2_kN_m}`, 'kN/m'],
+    ['Design Mspan / Msup', `${ld.Mdes_kNm_m} / ${ld.Msup_kNm_m}`, 'kNm/m'],
+    ['Eff. Depth d / d_top', `${g.d} / ${g.dTop}`, 'mm'],
+    ['Shear v / vc', `${sh.v} / ${sh.vc}`, 'MPa'],
+    ['Anchorage lbd (Main)', dt.lbdMain_mm, `mm (${Math.round(dt.lbdMain_mm / d.diaMain)}Ø)`]
   ];
 
   $('overviewGrid').innerHTML = `
     <div class="card">
-      <div class="card-header"><h2 class="card-title">Staircase Elevation (CAD)</h2><span class="clause-tag">Cl. 6.6</span></div>
+      <div class="card-header"><h2 class="card-title">Staircase Elevation &amp; Rebar Detail</h2><span class="clause-tag">Cl. 6.6</span></div>
       ${renderStairSVG(d, res)}
     </div>
     <div class="card">
@@ -1245,49 +1249,77 @@ function renderStairResults(d, res) {
       <div class="props-grid">
         ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
       </div>
+      <div class="print-only-block" style="margin-top:10px;">
+        <table class="calc-table">
+          <tr><td><strong>Design Inputs (Materials &amp; Cover)</strong></td><td>fcu = C${d.fcu}, fy = ${d.fy} MPa, cover = ${d.cover} mm, Support = ${g.support}</td></tr>
+          <tr><td><strong>Staircase Geometry</strong></td><td>hw = ${g.hw} mm, R/G = ${g.riser}/${g.going} mm (${g.nTreads} treads / ${g.nRisers} risers), L1 = ${g.Lland1_m} m, Lf = ${g.Lflight_m} m, L2 = ${g.Lland2_m} m</td></tr>
+          <tr><td><strong>Applied Loads</strong></td><td>Finishes = ${d.finishes_kPa} kPa, Live Qk = ${d.qk_kPa} kPa, Concrete γc = 24.5 kN/m³</td></tr>
+          <tr><td><strong>Provided Reinforcement</strong></td><td>Bot Main: T${d.diaMain}-${d.spacingMain} (${fl.AsProvMain} mm²/m), Support Top: T${d.diaTop}-${d.spacingTop} (${fl.AsProvTop} mm²/m), Dist: T${d.diaDist}-${d.spacingDist} (${fl.AsProvDist} mm²/m)</td></tr>
+        </table>
+      </div>
     </div>
   `;
 
   $('checksGrid').innerHTML = `
-    <div class="check-card">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. Sloped Staircase Loading</h3><div class="check-clause">HK CoP Dead &amp; Imposed Loads (1.4Gk + 1.6Qk)</div></div><span class="badge badge-info">θ = ${g.slopeDeg}°</span></div>
+    <div class="check-card full-span">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Staircase Geometry &amp; Sloped Dead / Live Loading</h3><div class="check-clause">HK CoP Dead &amp; Imposed Loads 2011 &amp; HK CoP Concrete 2013 Table 2.1</div></div><span class="badge badge-info">θ = ${g.slopeDeg}°</span></div>
       <table class="calc-table">
-        <tr><td>Sloped Waist Concrete (24.5·hw/cosθ)</td><td>${ld.wWaist_kPa} kN/m²</td></tr>
-        <tr><td>Triangular Steps (24.5·R/2)</td><td>${ld.wSteps_kPa} kN/m²</td></tr>
-        <tr><td>Flight Dead Gk / Factored n_flight</td><td>${ld.gkFlight_kPa} / <strong>${ld.nFlight_kPa} kN/m²</strong></td></tr>
-        <tr><td>Landing Dead Gk / Factored n_land</td><td>${ld.gkLand_kPa} / <strong>${ld.nLand_kPa} kN/m²</strong></td></tr>
+        <tr><td>Sloped Waist Concrete (24.5·hw/cosθ) &amp; Steps (24.5·R/2)</td><td>${ld.wWaist_kPa} + ${ld.wSteps_kPa} kN/m²</td></tr>
+        <tr><td>Flight Dead Gk / Factored ULS n_flight</td><td>${ld.gkFlight_kPa} / <strong>${ld.nFlight_kPa} kN/m²</strong></td></tr>
+        <tr><td>Landing Dead Gk / Factored ULS n_land</td><td>${ld.gkLand_kPa} / <strong>${ld.nLand_kPa} kN/m²</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.loading)}
     </div>
 
-    <div class="check-card ${fl.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>2. Waist Slab Flexure &amp; Distribution</h3><div class="check-clause">Cl. 6.1.2.4 &amp; Table 9.1 (As,min = ${fl.AsMin} mm²/m)</div></div>${badgeHtml(fl.pass)}</div>
+    <div class="check-card full-span">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. 3-Segment Static Analysis (Reactions, Zero-Shear x0 &amp; Moments)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.6 (${g.support === 'continuous' ? 'Continuous: 0.80·Mss' : 'Simply Supported: 1.00·Mss'})</div></div><span class="badge badge-info">M_span = ${ld.Mdes_kNm_m} kNm/m</span></div>
+      <table class="calc-table">
+        <tr><td>End Support Reactions R1 (Bottom) / R2 (Top)</td><td>${ld.R1_kN_m} / ${ld.R2_kN_m} kN/m (Vmax = ${ld.Vmax_kN_m} kN/m)</td></tr>
+        <tr><td>Zero-Shear Position x0 &amp; Simply-Supported Moment Mss</td><td>x0 = ${ld.x0_m} m → Mss = ${ld.Mss_kNm_m} kNm/m</td></tr>
+        <tr><td>Design Midspan Moment Mspan / Support Hogging Msup</td><td><strong>${ld.Mdes_kNm_m} / ${ld.Msup_kNm_m} kNm/m</strong></td></tr>
+      </table>
+      ${formulaBlockHtml(fs.analysis)}
+    </div>
+
+    <div class="check-card full-span ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Waist Slab Flexure — Midspan Bottom, Support Top &amp; Distribution Steel</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.4, Cl. 6.6 &amp; Table 9.1 (As,min = ${fl.AsMin} mm²/m)</div></div>${badgeHtml(fl.pass)}</div>
       ${urBarHtml(fl.ur)}
       <table class="calc-table">
-        <tr><td>Design Moment Mdes (Mss = ${ld.Mss_kNm_m})</td><td><strong>${ld.Mdes_kNm_m} kNm/m</strong> (K=${fl.K})</td></tr>
-        <tr><td>Main Steel As,req / As,prov (T${d.diaMain}-${d.spacingMain})</td><td>${fl.AsDesignMain} / <strong>${fl.AsProvMain} mm²/m</strong></td></tr>
-        <tr><td>Dist. Steel As,min / As,prov (T${d.diaDist}-${d.spacingDist})</td><td>${fl.AsMin} / <strong>${fl.AsProvDist} mm²/m</strong></td></tr>
+        <tr><td>Midspan Bottom Steel (T${d.diaMain}-${d.spacingMain}): As,design / As,prov</td><td>${fl.AsDesignMain} / <strong>${fl.AsProvMain} mm²/m</strong> (UR=${fl.urMain})</td></tr>
+        <tr><td>Support Top Steel (T${d.diaTop}-${d.spacingTop}): As,design / As,prov</td><td>${fl.AsDesignTop} / <strong>${fl.AsProvTop} mm²/m</strong> (UR=${fl.urTop})</td></tr>
+        <tr><td>Distribution Steel (T${d.diaDist}-${d.spacingDist}): As,min / As,prov</td><td>${fl.AsMin} / <strong>${fl.AsProvDist} mm²/m</strong> (UR=${fl.urDist})</td></tr>
+        <tr><td>Economical Suggestions (Bot / Top / Dist)</td><td>${fl.suggestedMain.split(' ')[0]} / ${fl.suggestedTop.split(' ')[0]} / ${fl.suggestedDist.split(' ')[0]}</td></tr>
       </table>
-      <div class="calc-note">Economical suggestion: Main <strong>${fl.suggestedMain}</strong>, Dist. <strong>${fl.suggestedDist}</strong>.</div>
+      ${formulaBlockHtml(fs.flexure)}
     </div>
 
-    <div class="check-card ${sh.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. Waist Slab Shear (No Links)</h3><div class="check-clause">Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Waist Slab Shear Check (No Shear Links)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
       ${urBarHtml(sh.ur)}
       <table class="calc-table">
-        <tr><td>Maximum End Shear Vmax</td><td>${ld.Vmax_kN_m} kN/m</td></tr>
-        <tr><td>Shear Stress v vs Concrete Capacity vc</td><td>${sh.v} vs <strong>${sh.vc} N/mm²</strong></td></tr>
+        <tr><td>Maximum End Shear Force Vmax</td><td>${ld.Vmax_kN_m} kN/m</td></tr>
+        <tr><td>Design Shear Stress v vs Concrete Capacity vc (vmax = ${sh.vMax})</td><td>${sh.v} vs <strong>${sh.vc} N/mm²</strong></td></tr>
       </table>
+      ${formulaBlockHtml(fs.shear)}
     </div>
 
-    <div class="check-card ${df.pass && dt.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. Deflection &amp; Spacing Check</h3><div class="check-clause">Cl. 6.6.2.1 &amp; Tables 7.3–7.4</div></div>${badgeHtml(df.pass && dt.pass)}</div>
+    <div class="check-card full-span ${df.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>5. Deflection Control Check (Span / Effective Depth)</h3><div class="check-clause">HK CoP Concrete 2013 Tables 7.3–7.4 &amp; Cl. 6.6.2.1</div></div>${badgeHtml(df.pass)}</div>
       ${urBarHtml(df.ur)}
       <table class="calc-table">
-        <tr><td>Basic L/d × Mft × Stair Factor</td><td>${df.basicRatio} × ${df.Mft} × <strong>${df.stairBonus}</strong> = <strong>${df.allowSpanDepth}</strong></td></tr>
-        <tr><td>Actual Span/Depth Leff / d</td><td>${df.actualSpanDepth} (fs = ${df.fs} MPa)</td></tr>
-        <tr><td>Main / Dist. Spacing vs Max</td><td>${dt.spacingMain}/${dt.maxMainSp} &amp; ${dt.spacingDist}/${dt.maxDistSp} mm</td></tr>
+        <tr><td>Basic L/d × Mft × Stair Bonus (${df.basicRatio} × ${df.Mft} × ${df.stairBonus})</td><td>Allowable = <strong>${df.allowSpanDepth}</strong></td></tr>
+        <tr><td>Actual Span/Depth Leff / d (fs = ${df.fs} MPa)</td><td><strong>${df.actualSpanDepth}</strong> (UR = ${df.ur})</td></tr>
       </table>
-      <div class="calc-note">${df.stairBonus > 1 ? 'Flight occupies ≥ 60% of span: +15% permissible L/d enhancement applied per Cl. 6.6.2.1.' : 'Flight occupies < 60% of span: standard slab L/d applies (no +15% Cl. 6.6.2.1 bonus).'}</div>
+      ${formulaBlockHtml(fs.deflection)}
+    </div>
+
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>6. Anchorage Length, Bar Spacing &amp; Re-Entrant Throat Detailing</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 8.4 (Table 8.3) &amp; Cl. 9.3</div></div>${badgeHtml(dt.pass)}</div>
+      <table class="calc-table">
+        <tr><td>Tension Anchorage lbd (Main T${d.diaMain} / Top T${d.diaTop})</td><td><strong>${dt.lbdMain_mm} mm</strong> / <strong>${dt.lbdTop_mm} mm</strong> (fbu = ${dt.fbu} MPa)</td></tr>
+        <tr><td>Bar Spacing (Main / Top / Dist) vs Max Limits</td><td>${dt.spacingMain}/${dt.maxMainSp}, ${dt.spacingTop}/${dt.maxMainSp}, ${dt.spacingDist}/${dt.maxDistSp} mm</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.detailing)}
     </div>
   `;
 }
