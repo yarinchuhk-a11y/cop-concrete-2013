@@ -176,6 +176,16 @@ html, body {
   background: #115e59;
 }
 
+.btn-top.excel {
+  background: #059669;
+  border-color: #10b981;
+}
+
+.btn-top.excel:hover {
+  background: #047857;
+  border-color: #34d399;
+}
+
 /* ==================== WORKSPACE SHELL ==================== */
 .workspace {
   display: grid;

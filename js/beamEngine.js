@@ -1,6 +1,6 @@
 // HK CoP for Structural Use of Concrete 2013 — RC Beam Design Engine
 // Covers Rectangular & Flanged (T/L) Beams: Flexure (Cl. 6.1.2.4), Shear (Cl. 6.1.2.5 / Tbl 6.3),
-// Deflection (Tbl 7.3–7.5), Crack Control & Detailing (Section 9)
+// Torsion (Cl. 6.3 / Tbl 6.17–6.18), Deflection (Tbl 7.3–7.5), Crack Control & Detailing (Section 9)
 
 import {
   barsArea,
@@ -26,6 +26,7 @@ export function checkBeamCoP2013(inputs) {
     support = 'continuous',// 'simple' | 'continuous' | 'cantilever'
     M_kNm = 320,           // design bending moment (kNm)
     V_kN = 240,            // design shear force (kN)
+    T_kNm = 0,             // design torsion moment (kNm, Cl. 6.3)
     // Provided reinforcement
     nBot = 4,
     diaBot = 25,
@@ -47,6 +48,7 @@ export function checkBeamCoP2013(inputs) {
   const AsPrimeProv = barsArea(nTop, diaTop);
   const M_Nmm = Math.abs(M_kNm) * 1e6;
   const V_N = Math.abs(V_kN) * 1e3;
+  const T_Nmm = Math.abs(T_kNm) * 1e6;
 
   // =========================================================================
   // 1. FLEXURAL DESIGN (Clause 6.1.2.4 — Singly / Doubly / Flanged T-Beam)
@@ -159,6 +161,62 @@ export function checkBeamCoP2013(inputs) {
   const urShear = Math.max(urShearCrush, urShearLinks, urLinkSpacing > 1.0 ? urLinkSpacing : 0);
 
   // =========================================================================
+  // 2B. TORSION DESIGN (Clause 6.3, Tables 6.17 & 6.18)
+  // =========================================================================
+  const torsionActive = T_Nmm > 1;
+  const hMin = Math.min(bw, h);
+  const hMax = Math.max(bw, h);
+  const x1Raw = Math.max(20, bw - 2 * cover - linkDia);
+  const y1Raw = Math.max(20, h - 2 * cover - linkDia);
+  const x1 = Math.min(x1Raw, y1Raw);
+  const y1 = Math.max(x1Raw, y1Raw);
+
+  // Eq. 6.53: vt = 2*T / (h_min^2 * (h_max - h_min/3))
+  const vt = (2 * T_Nmm) / (hMin * hMin * (hMax - hMin / 3));
+  // Table 6.17: vt,min = min(0.067*sqrt(fcu), 0.40) ; vtu = min(0.8*sqrt(fcu), 7.0)
+  const vtMin = +Math.min(0.067 * Math.sqrt(fcu), 0.40).toFixed(3);
+  const vtu = vMax;
+  const vComb = v + vt;
+  const smallSectionLim = y1 < 550 ? +(vtu * (y1 / 550)).toFixed(2) : vtu;
+  const needsTorsionReinf = torsionActive && vt > vtMin;
+
+  // Eq. 6.55: Closed link area (2 legs) Asv/sv >= T / (0.8 * x1 * y1 * 0.87 * fyv)
+  const AsvSvTorsReq = needsTorsionReinf ? T_Nmm / (0.8 * x1 * y1 * fyvd) : 0;
+  // Combined shear + torsion links required
+  const AsvSvCombReq = AsvSvReq + AsvSvTorsReq;
+  const AsvSvOuter2Prov = (2 * barArea(linkDia)) / Math.max(1, linkSpacing);
+  // Cl. 6.3.6 max spacing for torsion links: min(x1, y1/2, 200 mm)
+  const maxTorsLinkSpacing = Math.min(x1, y1 / 2, 200);
+
+  // Eq. 6.56: Additional longitudinal torsion steel As_tors = (Asv/sv)_tors * (fyv/fy) * (x1 + y1)
+  const AsTorsReq = needsTorsionReinf ? AsvSvTorsReq * (fyv / fy) * (x1 + y1) : 0;
+  const AsLongTotalReq = AsDesignReq + AsPrimeReq + AsTorsReq;
+  const AsLongTotalProv = AsProv + AsPrimeProv;
+
+  let urTorsCrush = 0, urTorsSmall = 0, urTorsLinks = 0, urTorsOuter = 0, urTorsSp = 0, urTorsLong = 0;
+  let torsionRegime = 'No torsion applied (T = 0)';
+  if (torsionActive) {
+    urTorsCrush = vComb / vtu;
+    urTorsSmall = y1 < 550 ? vt / Math.max(0.01, smallSectionLim) : 0;
+    if (vComb > vtu) {
+      torsionRegime = 'FAIL: Combined shear + torsion exceeds vtu (Cl. 6.3.4)';
+    } else if (y1 < 550 && vt > smallSectionLim) {
+      torsionRegime = `FAIL: Small section (y1=${Math.round(y1)} < 550 mm) vt > vtu·y1/550`;
+    } else if (!needsTorsionReinf) {
+      torsionRegime = 'Nominal links sufficient (vt ≤ vt,min — Table 6.18)';
+    } else {
+      torsionRegime = 'Closed torsion links & longitudinal torsion bars required (vt > vt,min)';
+      urTorsLinks = AsvSvProv > 0 ? AsvSvCombReq / AsvSvProv : 9.99;
+      urTorsOuter = AsvSvOuter2Prov > 0 ? AsvSvTorsReq / AsvSvOuter2Prov : 9.99;
+      urTorsSp = linkSpacing / Math.max(1, maxTorsLinkSpacing);
+      urTorsLong = AsLongTotalProv > 0 ? AsLongTotalReq / AsLongTotalProv : 9.99;
+    }
+  }
+  const urTorsion = torsionActive
+    ? Math.max(urTorsCrush, urTorsSmall, urTorsLinks, urTorsOuter, urTorsSp > 1.0 ? urTorsSp : 0, urTorsLong)
+    : 0;
+
+  // =========================================================================
   // 3. DEFLECTION CHECK (Section 7.3 — Tables 7.3, 7.4, 7.5)
   // =========================================================================
   const baseRect = support === 'cantilever' ? 7 : support === 'simple' ? 20 : 26;
@@ -236,6 +294,29 @@ export function checkBeamCoP2013(inputs) {
         sub: `Req = ${AsvSvReq.toFixed(3)} mm²/mm vs Prov ${linkLegs}L-T${linkDia}@${linkSpacing} (${AsvSvProv.toFixed(3)} mm²/mm); s_v = ${linkSpacing} ≤ ${Math.round(maxLinkSpacing)} mm`
       }
     ],
+    torsion: [
+      {
+        label: 'Torsional Shear Stress vt & Combined Crushing Check (Cl. 6.3.3–6.3.4, Table 6.17)',
+        formula: 'v_t = 2·T / [h_min²·(h_max − h_min/3)] ;  v + v_t ≤ v_tu = min(0.8·√fcu, 7.0)',
+        sub: torsionActive
+          ? `h_min = ${hMin}, h_max = ${hMax} mm → v_t = ${vt.toFixed(3)} MPa (v_t,min = ${vtMin} MPa); v + v_t = ${vComb.toFixed(2)} ≤ v_tu = ${vtu} MPa${y1 < 550 ? `; Small section lim = ${smallSectionLim} MPa` : ''}`
+          : `T = 0 kNm → v_t = 0.000 MPa (Threshold v_t,min = ${vtMin} MPa, Ceiling v_tu = ${vtu} MPa)`
+      },
+      {
+        label: 'Closed Torsion Links (Asv/sv)_tors & Combined Links (Cl. 6.3.5, Eq. 6.55)',
+        formula: '(Asv/sv)_tors = T / (0.8·x1·y1·0.87·fyv) ;  (Asv/sv)_comb = (Asv/sv)_shear + (Asv/sv)_tors ;  sv ≤ min(x1, y1/2, 200)',
+        sub: needsTorsionReinf
+          ? `Cage x1×y1 = ${Math.round(x1)}×${Math.round(y1)} mm → Tors links = ${AsvSvTorsReq.toFixed(3)}, Comb req = ${AsvSvCombReq.toFixed(3)} vs Prov ${AsvSvProv.toFixed(3)} mm²/mm (outer 2L = ${AsvSvOuter2Prov.toFixed(3)}); sv = ${linkSpacing} ≤ ${Math.round(maxTorsLinkSpacing)} mm`
+          : `v_t ≤ v_t,min (${vtMin} MPa) → No dedicated torsion links required (Table 6.18)`
+      },
+      {
+        label: 'Additional Longitudinal Torsion Steel As,tors (Cl. 6.3.5, Eq. 6.56)',
+        formula: 'As,tors = (Asv/sv)_tors · (fyv / fy) · (x1 + y1) ;  As,tot,prov ≥ As,req + As\',req + As,tors',
+        sub: needsTorsionReinf
+          ? `As,tors = ${Math.round(AsTorsReq)} mm² → Total long. req = ${Math.round(AsLongTotalReq)} mm² vs Prov (Bot+Top) = ${Math.round(AsLongTotalProv)} mm² (distribute evenly around link cage, max 300 mm c/c)`
+          : `As,tors = 0 mm² (No additional longitudinal torsion steel required)`
+      }
+    ],
     deflection: [
       {
         label: 'Service Steel Stress fs & Tension Factor Mft (Table 7.4)',
@@ -271,6 +352,9 @@ export function checkBeamCoP2013(inputs) {
     { key: 'Deflection (Tbl. 7.3–7.5)', ur: urDeflection },
     { key: 'Bar Spacing / Cracking (Cl. 7.2)', ur: (spacingCongested || spacingTooWide) ? Math.max(1.01, urCrack) : Math.min(0.95, urCrack) }
   ];
+  if (torsionActive) {
+    checks.push({ key: 'Torsion & Shear-Torsion (Cl. 6.3)', ur: urTorsion });
+  }
   let governing = checks[0];
   for (const c of checks) if (c.ur > governing.ur) governing = c;
 
@@ -317,6 +401,29 @@ export function checkBeamCoP2013(inputs) {
       linkSpacing,
       ur: +urShear.toFixed(3),
       pass: urShear <= 1.0
+    },
+    torsion: {
+      active: torsionActive,
+      T_kNm: Math.abs(T_kNm),
+      hMin, hMax,
+      x1: +x1.toFixed(1),
+      y1: +y1.toFixed(1),
+      vt: +vt.toFixed(3),
+      vtMin,
+      vtu,
+      vComb: +vComb.toFixed(2),
+      smallSectionLim,
+      needsReinf: needsTorsionReinf,
+      AsvSvTorsReq: +AsvSvTorsReq.toFixed(3),
+      AsvSvCombReq: +AsvSvCombReq.toFixed(3),
+      AsvSvOuter2Prov: +AsvSvOuter2Prov.toFixed(3),
+      maxTorsLinkSpacing: Math.round(maxTorsLinkSpacing),
+      AsTorsReq: Math.round(AsTorsReq),
+      AsLongTotalReq: Math.round(AsLongTotalReq),
+      AsLongTotalProv: Math.round(AsLongTotalProv),
+      regime: torsionRegime,
+      ur: +urTorsion.toFixed(3),
+      pass: urTorsion <= 1.0
     },
     deflection: {
       basicRatio,

@@ -12,6 +12,7 @@ import {
   renderNMChartSVG, renderPunchingSVG, renderFootingSVG, renderStairSVG
 } from './js/rcSvg.js';
 import { I18N } from './js/i18n.js';
+import { buildConcreteCalcXlsx } from './js/exportExcel.js';
 
 let passed = 0;
 let failed = 0;
@@ -184,9 +185,9 @@ function verifyFormulaSheets(res, expectedKeys, label) {
   }
 }
 
-verifyFormulaSheets(beam1, ['flexure', 'shear', 'deflection', 'detailing'], 'Beam1');
-verifyFormulaSheets(beam2, ['flexure', 'shear', 'deflection', 'detailing'], 'Beam2 (Doubly)');
-verifyFormulaSheets(beam3, ['flexure', 'shear', 'deflection', 'detailing'], 'Beam3 (Flanged)');
+verifyFormulaSheets(beam1, ['flexure', 'shear', 'torsion', 'deflection', 'detailing'], 'Beam1');
+verifyFormulaSheets(beam2, ['flexure', 'shear', 'torsion', 'deflection', 'detailing'], 'Beam2 (Doubly)');
+verifyFormulaSheets(beam3, ['flexure', 'shear', 'torsion', 'deflection', 'detailing'], 'Beam3 (Flanged)');
 verifyFormulaSheets(slab1, ['flexureX', 'flexureY', 'shear', 'deflection'], 'Slab1 (Two-way)');
 verifyFormulaSheets(slabCant, ['flexureX', 'flexureY', 'shear', 'deflection'], 'SlabCant (One-way)');
 verifyFormulaSheets(col1, ['slenderness', 'biaxial', 'shear', 'detailing'], 'Col1 (Short)');
@@ -198,7 +199,54 @@ verifyFormulaSheets(punch2, ['face', 'perimeter1'], 'Punch2 (With links)');
 verifyFormulaSheets(ftg1, ['bearing', 'flexure', 'oneWayShear', 'punching', 'detailing'], 'Ftg1');
 verifyFormulaSheets(stair1, ['loading', 'analysis', 'flexure', 'shear', 'deflection', 'detailing'], 'Stair1');
 
-// 11. i18n Parity
+// 11. RC BEAM TORSION BENCHMARK (HK CoP Concrete 2013 Cl. 6.3, Tables 6.17 & 6.18)
+// Hand calc: bw=400, h=700, c=35, linkDia=12, fcu=40, fy=500, fyv=500, T=55 kNm:
+// hmin=400, hmax=700 -> vt = 2*55e6 / (400^2 * (700 - 400/3)) = 110e6 / (160000 * 566.67) = 1.213 MPa
+// vt,min = min(0.067*sqrt(40), 0.40) = 0.400 MPa -> needs torsion reinf!
+// x1 = 400 - 70 - 12 = 318 mm, y1 = 700 - 70 - 12 = 618 mm
+// (Asv/sv)_tors = 55e6 / (0.8 * 318 * 618 * 435) = 0.804 mm2/mm
+// As_tors = 0.804 * (500/500) * (318 + 618) = 753 mm2
+const beamTorIn = { ref: 'EB1 — Canopy Edge Beam', beamType: 'rect', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 400, bf: 1200, hf: 150, h: 700, span_m: 6.5, support: 'continuous', M_kNm: 280, V_kN: 220, T_kNm: 55, nBot: 4, diaBot: 25, nTop: 3, diaTop: 20, linkLegs: 2, linkDia: 12, linkSpacing: 125 };
+const beamTor = checkBeamCoP2013(beamTorIn);
+assert(beamTor.torsion.active === true && beamTor.torsion.needsReinf === true, 'Edge beam torsion active & requires closed links + long bars');
+approx(beamTor.torsion.vt, 1.213, 0.5, 'Cl. 6.3 Eq. 6.53 vt = 1.213 MPa');
+assert(beamTor.torsion.vtMin === 0.4, `Table 6.17 C40 vt,min = 0.40 MPa (got ${beamTor.torsion.vtMin})`);
+approx(beamTor.torsion.x1, 318, 0.2, 'Cage x1 = 318 mm');
+approx(beamTor.torsion.y1, 618, 0.2, 'Cage y1 = 618 mm');
+approx(beamTor.torsion.AsvSvTorsReq, 0.804, 1.0, 'Cl. 6.3 Eq. 6.55 (Asv/sv)_tors = 0.804 mm2/mm');
+approx(beamTor.torsion.AsTorsReq, 753, 1.0, 'Cl. 6.3 Eq. 6.56 As,tors = 753 mm2');
+assert(beamTor.summary.pass === true, `Edge Beam with Torsion preset passes (UR=${beamTor.summary.maxUR})`);
+assert(beam1.torsion.active === false && beam1.torsion.ur === 0, 'Zero-torsion beam torsion check inactive');
+verifyFormulaSheets(beamTor, ['flexure', 'shear', 'torsion', 'deflection', 'detailing'], 'BeamTor');
+
+// 12. Native Excel (.xlsx) Full-Formula Export Verification across ALL 7 RC Modules
+function decodeAscii(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return s;
+}
+const excelModules = [
+  ['beam', beamTorIn, beamTor, 'en', 100],
+  ['beam', beam3In, beam3, 'zh', 100],
+  ['slab', slab1In, slab1, 'en', 80],
+  ['column', col1In, col1, 'en', 250],
+  ['wall', wall1In, wall1, 'zh', 400],
+  ['punching', punch2In, punch2, 'en', 55],
+  ['footing', ftgEccIn, ftgEcc, 'en', 95],
+  ['stair', stair1In, stair1, 'zh', 80]
+];
+for (const [mod, inp, res, lang, minFormulas] of excelModules) {
+  const { bytes, filename, sheetNames } = buildConcreteCalcXlsx(mod, { ref: `${mod.toUpperCase()}-1`, ...inp }, res, lang);
+  const isZip = bytes.length > 4000 && bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04;
+  const raw = decodeAscii(bytes);
+  const fCount = (raw.match(/<f>/g) || []).length;
+  assert(isZip, `XLSX valid ZIP header for ${mod} (${lang}, ${bytes.length} B)`);
+  assert(filename.endsWith('.xlsx') && !/[\\/:*?"<>|]/.test(filename), `XLSX safe filename for ${mod}: ${filename}`);
+  assert(sheetNames.length === 2 && fCount >= minFormulas, `XLSX ${mod} (${lang}) has >=${minFormulas} live formulas (got ${fCount})`);
+  assert(!raw.includes('NaN') && !raw.includes('undefined'), `XLSX ${mod} (${lang}) has zero NaN/undefined`);
+}
+
+// 13. i18n Parity
 assert(Object.keys(I18N.en).length === Object.keys(I18N.zh).length, 'i18n EN and ZH key parity');
 
 print(`\n=== CoP CONCRETE 2013 VERIFICATION COMPLETE: ${passed} passed, ${failed} failed ===`);

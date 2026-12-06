@@ -19,20 +19,25 @@ import {
   renderFootingSVG,
   renderStairSVG
 } from './rcSvg.js';
+import { exportConcreteCalcToExcel } from './exportExcel.js';
 
 const PRESETS = {
   beam: [
     {
       labelEn: 'Typical Floor Beam', labelZh: '標準樓面主梁',
-      data: { ref: 'B1 — Typical Floor Beam', beamType: 'rect', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 350, bf: 1200, hf: 150, h: 650, span_m: 7.0, support: 'continuous', M_kNm: 320, V_kN: 240, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 175 }
+      data: { ref: 'B1 — Typical Floor Beam', beamType: 'rect', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 350, bf: 1200, hf: 150, h: 650, span_m: 7.0, support: 'continuous', M_kNm: 320, V_kN: 240, T_kNm: 0, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 175 }
     },
     {
       labelEn: 'Heavy Transfer Beam (Doubly)', labelZh: '重型轉換梁 (雙筋)',
-      data: { ref: 'TB1 — Transfer Beam', beamType: 'rect', fcu: 50, fy: 500, fyv: 500, cover: 40, bw: 500, bf: 1500, hf: 200, h: 1000, span_m: 9.0, support: 'simple', M_kNm: 2650, V_kN: 1250, nBot: 8, diaBot: 32, nTop: 4, diaTop: 32, linkLegs: 4, linkDia: 12, linkSpacing: 125 }
+      data: { ref: 'TB1 — Transfer Beam', beamType: 'rect', fcu: 50, fy: 500, fyv: 500, cover: 40, bw: 500, bf: 1500, hf: 200, h: 1000, span_m: 9.0, support: 'simple', M_kNm: 2650, V_kN: 1250, T_kNm: 0, nBot: 8, diaBot: 32, nTop: 4, diaTop: 32, linkLegs: 4, linkDia: 12, linkSpacing: 125 }
     },
     {
       labelEn: 'Flanged T-Beam', labelZh: 'T 形翼緣梁',
-      data: { ref: 'FB1 — Flanged T-Beam', beamType: 'flanged', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 300, bf: 1500, hf: 160, h: 600, span_m: 8.0, support: 'simple', M_kNm: 410, V_kN: 260, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 150 }
+      data: { ref: 'FB1 — Flanged T-Beam', beamType: 'flanged', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 300, bf: 1500, hf: 160, h: 600, span_m: 8.0, support: 'simple', M_kNm: 410, V_kN: 260, T_kNm: 0, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 150 }
+    },
+    {
+      labelEn: 'Edge Beam with Torsion (Cl. 6.3)', labelZh: '抗扭邊梁 (Cl. 6.3)',
+      data: { ref: 'EB1 — Canopy Edge Beam', beamType: 'rect', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 400, bf: 1200, hf: 150, h: 700, span_m: 6.5, support: 'continuous', M_kNm: 280, V_kN: 220, T_kNm: 55, nBot: 4, diaBot: 25, nTop: 3, diaTop: 20, linkLegs: 2, linkDia: 12, linkSpacing: 125 }
     }
   ],
   slab: [
@@ -185,6 +190,20 @@ function init() {
     recalculateAndRender();
   });
 
+  $('btnExportExcel').addEventListener('click', () => {
+    const mod = state.activeModule;
+    const d = state[mod];
+    let res;
+    if (mod === 'beam') res = checkBeamCoP2013(d);
+    else if (mod === 'slab') res = checkSlabCoP2013(d);
+    else if (mod === 'column') res = checkColumnCoP2013(d);
+    else if (mod === 'wall') res = checkWallCoP2013(d);
+    else if (mod === 'punching') res = checkPunchingCoP2013(d);
+    else if (mod === 'footing') res = checkFootingCoP2013(d);
+    else res = checkStairCoP2013(d);
+    exportConcreteCalcToExcel(mod, d, res, state.lang);
+  });
+
   $('btnPrint').addEventListener('click', () => window.print());
 
   applyHeaderI18n();
@@ -257,9 +276,10 @@ function renderSidebar() {
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secLoads')}</div>
-        <div class="grid-2">
-          <div class="field"><label>Design M (kNm)</label><input type="number" data-k="M_kNm" value="${d.M_kNm}" step="10"/></div>
-          <div class="field"><label>Design V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="10"/></div>
+        <div class="grid-3">
+          <div class="field"><label>Moment M (kNm)</label><input type="number" data-k="M_kNm" value="${d.M_kNm}" step="10"/></div>
+          <div class="field"><label>Shear V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="10"/></div>
+          <div class="field"><label>Torsion T (kNm)</label><input type="number" data-k="T_kNm" value="${d.T_kNm || 0}" step="5" min="0"/></div>
         </div>
       </div>
 
@@ -741,7 +761,7 @@ function renderBanner(title, res, kpis) {
 
 // -------------------- BEAM VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
 function renderBeamResults(d, res) {
-  const g = res.geometry, fl = res.flexure, sh = res.shear, df = res.deflection, dt = res.detailing, fs = res.formulaSheets;
+  const g = res.geometry, fl = res.flexure, sh = res.shear, tor = res.torsion, df = res.deflection, dt = res.detailing, fs = res.formulaSheets;
   renderBanner(
     `${d.ref} — ${g.bw}×${g.h}${g.beamType === 'flanged' ? ` (bf=${g.bf})` : ''} C${d.fcu}`,
     res,
@@ -754,8 +774,8 @@ function renderBeamResults(d, res) {
     ['Lever Arm z', fl.z, `mm (${fl.zOverD}d)`],
     ['As,req / prov', `${fl.AsDesignReq} / ${fl.AsProv}`, 'mm²'],
     ['As\',req / prov', `${fl.AsPrimeReq} / ${fl.AsPrimeProv}`, 'mm²'],
-    ['Suggested Bot', fl.suggestedBot, ''],
     ['Shear v / vc', `${sh.v} / ${sh.vc}`, 'MPa'],
+    ['Torsion vt / vtu', tor.active ? `${tor.vt} / ${tor.vtu}` : '0 / ' + tor.vtu, 'MPa'],
     ['L/d Actual / Allow', `${df.actualSpanDepth} / ${df.allowSpanDepth}`, ''],
     ['Anchorage lbd', dt.lbdBot_mm, `mm (${Math.round(dt.lbdBot_mm / d.diaBot)}Ø)`]
   ];
@@ -766,7 +786,7 @@ function renderBeamResults(d, res) {
       ${renderBeamSVG(d, res)}
     </div>
     <div class="card">
-      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Cl. 6.1.2</span></div>
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">HK CoP 2013 Cl. 6.1.2 &amp; 6.3</span></div>
       <div class="props-grid">
         ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
       </div>
@@ -774,7 +794,7 @@ function renderBeamResults(d, res) {
         <table class="calc-table">
           <tr><td><strong>Materials &amp; Cover</strong></td><td>fcu = C${d.fcu}, fy = ${d.fy} MPa, fyv = ${d.fyv} MPa, cover = ${d.cover} mm</td></tr>
           <tr><td><strong>Beam Geometry</strong></td><td>${g.beamType === 'flanged' ? `Flanged: bw=${g.bw}, bf=${g.bf}, hf=${g.hf}` : `Rectangular: bw=${g.bw}`}, h = ${g.h} mm, Span L = ${g.span_m} m (${d.support})</td></tr>
-          <tr><td><strong>Factored Actions (ULS)</strong></td><td>M = ${d.M_kNm} kNm, V = ${d.V_kN} kN</td></tr>
+          <tr><td><strong>Factored Actions (ULS)</strong></td><td>M = ${d.M_kNm} kNm, V = ${d.V_kN} kN, T = ${d.T_kNm || 0} kNm</td></tr>
           <tr><td><strong>Provided Reinforcement</strong></td><td>Bot: ${d.nBot}T${d.diaBot} (${fl.AsProv} mm²), Top: ${d.nTop}T${d.diaTop} (${fl.AsPrimeProv} mm²), Links: ${d.linkLegs}L-T${d.linkDia}@${d.linkSpacing}</td></tr>
         </table>
       </div>
@@ -807,8 +827,21 @@ function renderBeamResults(d, res) {
       <div class="calc-note">${sh.regime}</div>
     </div>
 
+    <div class="check-card full-span ${tor.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Torsion &amp; Combined Shear-Torsion Design</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.3 — Tables 6.17 &amp; 6.18</div></div>${tor.active ? badgeHtml(tor.pass) : `<span class="badge badge-info">N/A</span>`}</div>
+      ${tor.active ? urBarHtml(tor.ur) : ''}
+      <table class="calc-table">
+        <tr><td>Torsional Stress vt / Threshold vt,min (Table 6.17)</td><td>${tor.vt} / ${tor.vtMin} N/mm² (Cage x₁×y₁ = ${tor.x1}×${tor.y1} mm)</td></tr>
+        <tr><td>Combined Stress (v + vt) vs Ceiling vtu</td><td>${tor.vComb} / ${tor.vtu} N/mm²${tor.y1 < 550 ? ` (Small-sec lim = ${tor.smallSectionLim} MPa)` : ''}</td></tr>
+        <tr><td>Torsion Links (Asv/sv)_tors / Combined Required / Prov</td><td>${tor.AsvSvTorsReq} / <strong>${tor.AsvSvCombReq}</strong> / ${sh.AsvSvProv} mm²/mm (sv ≤ ${tor.maxTorsLinkSpacing} mm)</td></tr>
+        <tr><td>Longitudinal Torsion Steel As,tors / Total Long. Req vs Prov</td><td>${tor.AsTorsReq} mm² / <strong>${tor.AsLongTotalReq}</strong> vs ${tor.AsLongTotalProv} mm²</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.torsion)}
+      <div class="calc-note">${tor.regime}${tor.needsReinf ? ' Distribute As,tors evenly around link cage perimeter (≥1 bar at each corner, clear spacing ≤ 300 mm per Cl. 6.3.6).' : ''}</div>
+    </div>
+
     <div class="check-card full-span ${df.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>3. Deflection Control (Span/Depth)</h3><div class="check-clause">HK CoP Concrete 2013 Section 7.3 — Tables 7.3, 7.4 &amp; 7.5</div></div>${badgeHtml(df.pass)}</div>
+      <div class="check-top"><div class="check-title-wrap"><h3>4. Deflection Control (Span/Depth)</h3><div class="check-clause">HK CoP Concrete 2013 Section 7.3 — Tables 7.3, 7.4 &amp; 7.5</div></div>${badgeHtml(df.pass)}</div>
       ${urBarHtml(df.ur)}
       <table class="calc-table">
         <tr><td>Basic L/d × Mft × Mfc (${df.basicRatio} × ${df.Mft} × ${df.Mfc})</td><td>Allowable = <strong>${df.allowSpanDepth}</strong></td></tr>
@@ -818,7 +851,7 @@ function renderBeamResults(d, res) {
     </div>
 
     <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>4. Crack Control, Bar Spacing &amp; Anchorage</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 7.2, Cl. 8.4 (Table 8.3) &amp; Cl. 9.2</div></div>${badgeHtml(dt.pass)}</div>
+      <div class="check-top"><div class="check-title-wrap"><h3>5. Crack Control, Bar Spacing &amp; Anchorage</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 7.2, Cl. 8.4 (Table 8.3) &amp; Cl. 9.2</div></div>${badgeHtml(dt.pass)}</div>
       <table class="calc-table">
         <tr><td>Single-Layer Clear Spacing vs Limits</td><td>${dt.clearSpacing} mm (Min ≥ ${dt.minClearSpacing}, Max ≤ ${dt.maxCrackSpacing} mm)</td></tr>
         <tr><td>Tension Anchorage Length lbd (T${d.diaBot})</td><td><strong>${dt.lbdBot_mm} mm</strong></td></tr>

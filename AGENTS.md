@@ -14,7 +14,7 @@ This file provides project architecture, Hong Kong engineering invariants, and w
 - `index.html` — Main shell, 7 module tabs (`beam`, `slab`, `column`, `wall`, `punching`, `footing`, `stair`), sidebar placeholder, print calc sheet header.
 - `styles.css` — Engineering workbench stylesheet + `@media print` calculation sheet formatting.
 - `js/rebar.js` — Shared HK CoP 2013 stress block parameters (`getStressBlockParams`), Table 6.3 concrete shear stress (`calcConcreteShearVc`), `getMaxShearStress`, metric rebar areas, and economical bar suggesters.
-- `js/beamEngine.js` — Rectangular & Flanged (T/L) Beam flexure, shear, deflection, crack control.
+- `js/beamEngine.js` — Rectangular & Flanged (T/L) Beam flexure, shear, torsion (Cl. 6.3, Tables 6.17–6.18), deflection, crack control.
 - `js/slabEngine.js` — One-Way & Two-Way Solid Slab with Table 6.6 bending moment coefficients (9 cases).
 - `js/columnEngine.js` — Short/Slender Column, exact strain-compatibility `computeNMEnvelope` / `getMomentCapacityAtN`, Table 6.11 Biaxial $\beta$, axial-enhanced shear, HK Cl. 9.5 detailing.
 - `js/wallEngine.js` — Braced/Unbraced Stocky/Slender Wall, exact distributed-bar in-plane & out-of-plane $N\text{–}M$, horizontal shear ($d_{eff}=0.8 L_w$), HK Cl. 9.6 detailing.
@@ -22,8 +22,9 @@ This file provides project architecture, Hong Kong engineering invariants, and w
 - `js/footingEngine.js` — Pad footing (Cl. 6.7): SLS bearing/uplift, ULS X/Y flexure, $1.0d$ one-way shear, face & $1.5d$ punching shear with soil deduction.
 - `js/stairEngine.js` — Longitudinal waist-slab staircase (Cl. 6.6): sloped dead load on plan, exact 3-segment beam moments, Cl. 6.6.2.1 `+15%` $L/d$ enhancement for flight $\ge 60\%$.
 - `js/rcSvg.js` — Parametric CAD SVG drawings for all 7 modules + live $N\text{–}M$ interaction envelope chart.
+- `js/exportExcel.js` — Zero-dependency native Excel (`.xlsx` OOXML) full-formula step-by-step calculation sheet exporter for all 7 modules (only blue input cells hold constants; live strain-compatibility N–M sheets for Column & Wall).
 - `js/i18n.js` — Bilingual EN / 繁體中文 dictionary.
-- `js/app.js` — Interactive 7-module UI controller, 21 HK design presets, Print Calc Sheet trigger.
+- `js/app.js` — Interactive 7-module UI controller, 22 HK design presets, Excel export & Print Calc Sheet triggers.
 - `verify_concrete.mjs` — Automated verification suite (52 assertions).
 
 ## 3. Critical HK CoP Concrete 2013 Invariants
