@@ -20,6 +20,7 @@ import {
   renderStairSVG
 } from './rcSvg.js';
 import { exportConcreteCalcToExcel } from './exportExcel.js';
+import { exportActiveCalcToPdf } from './exportPdf.js';
 
 const PRESETS = {
   beam: [
@@ -204,7 +205,22 @@ function init() {
     exportConcreteCalcToExcel(mod, d, res, state.lang);
   });
 
-  $('btnPrint').addEventListener('click', () => window.print());
+  $('btnPrint').addEventListener('click', () => {
+    const mod = state.activeModule;
+    const d = state[mod];
+    const modNames = { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase' };
+    exportActiveCalcToPdf({
+      filePrefix: 'CoP_Concrete_2013',
+      codeShort: 'CoP Concrete 2013',
+      codeTitle: 'REINFORCED CONCRETE MEMBER DESIGN CALCULATION SHEET',
+      codeSubtitle: 'Hong Kong Buildings Department - Code of Practice for Structural Use of Concrete 2013',
+      footerText: 'HKBD CoP Concrete 2013 - Calculation Sheet',
+      accentHex: '#2563EB',
+      moduleKey: mod,
+      moduleLabel: modNames[mod] || mod,
+      projectRef: d.ref || 'RC-Member'
+    });
+  });
 
   applyHeaderI18n();
   renderSidebar();
