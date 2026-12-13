@@ -194,6 +194,7 @@ function init() {
   $('btnExportExcel').addEventListener('click', () => {
     const mod = state.activeModule;
     const d = state[mod];
+    if (validateModuleInputs(mod, d).length > 0) return;
     let res;
     if (mod === 'beam') res = checkBeamCoP2013(d);
     else if (mod === 'slab') res = checkSlabCoP2013(d);
@@ -208,13 +209,18 @@ function init() {
   $('btnPrint').addEventListener('click', () => {
     const mod = state.activeModule;
     const d = state[mod];
-    const modNames = { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase' };
+    if (validateModuleInputs(mod, d).length > 0) return;
+    const isZh = state.lang === 'zh';
+    const modNames = isZh
+      ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯' }
+      : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase' };
     exportActiveCalcToPdf({
+      lang: state.lang,
       filePrefix: 'CoP_Concrete_2013',
       codeShort: 'CoP Concrete 2013',
-      codeTitle: 'REINFORCED CONCRETE MEMBER DESIGN CALCULATION SHEET',
-      codeSubtitle: 'Hong Kong Buildings Department - Code of Practice for Structural Use of Concrete 2013',
-      footerText: 'HKBD CoP Concrete 2013 - Calculation Sheet',
+      codeTitle: isZh ? '鋼筋混凝土構件設計計算書 (香港守則 2013)' : 'REINFORCED CONCRETE MEMBER DESIGN CALCULATION SHEET',
+      codeSubtitle: isZh ? '香港屋宇署 — 2013 年混凝土結構作業守則 (CoP Concrete 2013)' : 'Hong Kong Buildings Department - Code of Practice for Structural Use of Concrete 2013',
+      footerText: isZh ? '香港屋宇署 CoP Concrete 2013 設計計算書' : 'Hong Kong Buildings Department — CoP Concrete 2013 Calculation Sheet',
       accentHex: '#2563EB',
       moduleKey: mod,
       moduleLabel: modNames[mod] || mod,
@@ -239,9 +245,12 @@ function renderSidebar() {
   const mod = state.activeModule;
   const d = state[mod];
   const presets = PRESETS[mod];
+  const isZh = state.lang === 'zh';
+  const L = (en, zh) => (isZh ? zh : en);
+  const nv = (v) => (Number.isFinite(v) ? v : '');
 
   const presetBtns = presets.map((p, idx) => `
-    <button type="button" class="preset-btn" data-pidx="${idx}">${state.lang === 'zh' ? p.labelZh : p.labelEn}</button>
+    <button type="button" class="preset-btn" data-pidx="${idx}">${isZh ? p.labelZh : p.labelEn}</button>
   `).join('');
 
   let formHtml = '';
@@ -254,9 +263,9 @@ function renderSidebar() {
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
-          <div class="field"><label>fyv (MPa)</label><input type="number" data-k="fyv" value="${d.fyv}" step="10"/></div>
-          <div class="field"><label>Cover (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>${L('fy (MPa)', '主筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('fyv (MPa)', '箍筋 fyv (MPa)')}</label><input type="number" data-k="fyv" value="${nv(d.fyv)}" step="10"/></div>
+          <div class="field"><label>${L('Cover (mm)', '保護層 c (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
         </div>
       </div>
 
@@ -270,14 +279,14 @@ function renderSidebar() {
           </select>
         </div>
         <div class="grid-3">
-          <div class="field"><label>bw (mm)</label><input type="number" data-k="bw" value="${d.bw}" step="25"/></div>
-          <div class="field"><label>h (mm)</label><input type="number" data-k="h" value="${d.h}" step="25"/></div>
-          <div class="field"><label>Span L (m)</label><input type="number" data-k="span_m" value="${d.span_m}" step="0.2"/></div>
+          <div class="field"><label>${L('bw (mm)', '梁寬 bw (mm)')}</label><input type="number" data-k="bw" value="${nv(d.bw)}" step="25"/></div>
+          <div class="field"><label>${L('h (mm)', '梁高 h (mm)')}</label><input type="number" data-k="h" value="${nv(d.h)}" step="25"/></div>
+          <div class="field"><label>${L('Span L (m)', '跨度 L (m)')}</label><input type="number" data-k="span_m" value="${nv(d.span_m)}" step="0.2"/></div>
         </div>
         ${d.beamType === 'flanged' ? `
           <div class="grid-2">
-            <div class="field"><label>Flange bf (mm)</label><input type="number" data-k="bf" value="${d.bf}" step="50"/></div>
-            <div class="field"><label>Flange hf (mm)</label><input type="number" data-k="hf" value="${d.hf}" step="10"/></div>
+            <div class="field"><label>${L('Flange bf (mm)', '翼緣寬 bf (mm)')}</label><input type="number" data-k="bf" value="${nv(d.bf)}" step="50"/></div>
+            <div class="field"><label>${L('Flange hf (mm)', '翼緣厚 hf (mm)')}</label><input type="number" data-k="hf" value="${nv(d.hf)}" step="10"/></div>
           </div>
         ` : ''}
         <div class="field">
@@ -293,32 +302,32 @@ function renderSidebar() {
       <div class="input-group-card">
         <div class="input-group-title">${t('secLoads')}</div>
         <div class="grid-3">
-          <div class="field"><label>Moment M (kNm)</label><input type="number" data-k="M_kNm" value="${d.M_kNm}" step="10"/></div>
-          <div class="field"><label>Shear V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="10"/></div>
-          <div class="field"><label>Torsion T (kNm)</label><input type="number" data-k="T_kNm" value="${d.T_kNm || 0}" step="5" min="0"/></div>
+          <div class="field"><label>${L('Moment M (kNm)', '彎矩 M (kNm)')}</label><input type="number" data-k="M_kNm" value="${nv(d.M_kNm)}" step="10"/></div>
+          <div class="field"><label>${L('Shear V (kN)', '剪力 V (kN)')}</label><input type="number" data-k="V_kN" value="${nv(d.V_kN)}" step="10"/></div>
+          <div class="field"><label>${L('Torsion T (kNm)', '扭矩 T (kNm)')}</label><input type="number" data-k="T_kNm" value="${nv(d.T_kNm ?? 0)}" step="5" min="0"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secRebar')}</div>
         <div class="grid-2">
-          <div class="field"><label>Bottom Bars (n)</label><input type="number" data-k="nBot" value="${d.nBot}" min="2" max="14"/></div>
-          <div class="field"><label>Bottom Ø</label><select data-k="diaBot">${selectOptions([12,16,20,25,32,40], d.diaBot, 'T')}</select></div>
+          <div class="field"><label>${L('Bottom Bars (n)', '底筋支數 (n)')}</label><input type="number" data-k="nBot" value="${nv(d.nBot)}" min="2" max="14"/></div>
+          <div class="field"><label>${L('Bottom Ø', '底筋直徑')}</label><select data-k="diaBot">${selectOptions([12,16,20,25,32,40], d.diaBot, 'T')}</select></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Top Bars (n')</label><input type="number" data-k="nTop" value="${d.nTop}" min="2" max="10"/></div>
-          <div class="field"><label>Top Ø</label><select data-k="diaTop">${selectOptions([12,16,20,25,32,40], d.diaTop, 'T')}</select></div>
+          <div class="field"><label>${L("Top Bars (n')", "面筋支數 (n')")}</label><input type="number" data-k="nTop" value="${nv(d.nTop)}" min="2" max="10"/></div>
+          <div class="field"><label>${L('Top Ø', '面筋直徑')}</label><select data-k="diaTop">${selectOptions([12,16,20,25,32,40], d.diaTop, 'T')}</select></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>Link Legs</label><select data-k="linkLegs">${selectOptions([2,3,4,6], d.linkLegs)}</select></div>
-          <div class="field"><label>Link Ø</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
-          <div class="field"><label>Spacing</label><input type="number" data-k="linkSpacing" value="${d.linkSpacing}" step="25" min="75"/></div>
+          <div class="field"><label>${L('Link Legs', '箍筋肢數')}</label><select data-k="linkLegs">${selectOptions([2,3,4,6], d.linkLegs)}</select></div>
+          <div class="field"><label>${L('Link Ø', '箍筋直徑')}</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing (mm)', '箍筋間距 (mm)')}</label><input type="number" data-k="linkSpacing" value="${nv(d.linkSpacing)}" step="25" min="75"/></div>
         </div>
       </div>
     `;
   } else if (mod === 'slab') {
     const edgeOpts = Object.entries(TABLE_6_6_CASES).map(([k, v]) =>
-      `<option value="${k}" ${d.edgeCase === k ? 'selected' : ''}>${state.lang === 'zh' ? v.nameZh : v.nameEn}</option>`
+      `<option value="${k}" ${d.edgeCase === k ? 'selected' : ''}>${isZh ? v.nameZh : v.nameEn}</option>`
     ).join('');
     formHtml = `
       <div class="input-group-card">
@@ -328,8 +337,8 @@ function renderSidebar() {
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
-          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('Cover c (mm)', '保護層 c (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
         </div>
       </div>
 
@@ -355,30 +364,30 @@ function renderSidebar() {
           </div>
         `}
         <div class="grid-3">
-          <div class="field"><label>Thick h (mm)</label><input type="number" data-k="h" value="${d.h}" step="25"/></div>
-          <div class="field"><label>Short lx (m)</label><input type="number" data-k="lx_m" value="${d.lx_m}" step="0.2"/></div>
-          <div class="field"><label>Long ly (m)</label><input type="number" data-k="ly_m" value="${d.ly_m}" step="0.2"/></div>
+          <div class="field"><label>${L('Thick h (mm)', '板厚 h (mm)')}</label><input type="number" data-k="h" value="${nv(d.h)}" step="25"/></div>
+          <div class="field"><label>${L('Short lx (m)', '短跨 lx (m)')}</label><input type="number" data-k="lx_m" value="${nv(d.lx_m)}" step="0.2"/></div>
+          <div class="field"><label>${L('Long ly (m)', '長跨 ly (m)')}</label><input type="number" data-k="ly_m" value="${nv(d.ly_m)}" step="0.2"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secLoads')}</div>
         <div class="grid-2">
-          <div class="field"><label>Dead Gk (kPa)</label><input type="number" data-k="gk_kPa" value="${d.gk_kPa}" step="0.5"/></div>
-          <div class="field"><label>Imposed Qk (kPa)</label><input type="number" data-k="qk_kPa" value="${d.qk_kPa}" step="0.5"/></div>
+          <div class="field"><label>${L('Dead Gk (kPa)', '恒載 Gk (kPa)')}</label><input type="number" data-k="gk_kPa" value="${nv(d.gk_kPa)}" step="0.5"/></div>
+          <div class="field"><label>${L('Imposed Qk (kPa)', '活載 Qk (kPa)')}</label><input type="number" data-k="qk_kPa" value="${nv(d.qk_kPa)}" step="0.5"/></div>
         </div>
-        <div class="mini-note">Factored UDL n = 1.4·Gk + 1.6·Qk (HK CoP 2013 Table 2.1)</div>
+        <div class="mini-note">${L('Factored UDL n = 1.4·Gk + 1.6·Qk (HK CoP 2013 Table 2.1)', '設計均佈荷載 n = 1.4·Gk + 1.6·Qk (香港守則表 2.1)')}</div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secRebar')}</div>
         <div class="grid-2">
-          <div class="field"><label>Short-Span X Ø</label><select data-k="diaX">${selectOptions([10,12,16,20,25], d.diaX, 'T')}</select></div>
-          <div class="field"><label>Spacing X (mm)</label><input type="number" data-k="spacingX" value="${d.spacingX}" step="25" min="75"/></div>
+          <div class="field"><label>${L('Short-Span X Ø', '短跨 X 筋徑')}</label><select data-k="diaX">${selectOptions([10,12,16,20,25], d.diaX, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing X (mm)', 'X 向間距 (mm)')}</label><input type="number" data-k="spacingX" value="${nv(d.spacingX)}" step="25" min="75"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Long-Span Y Ø</label><select data-k="diaY">${selectOptions([10,12,16,20,25], d.diaY, 'T')}</select></div>
-          <div class="field"><label>Spacing Y (mm)</label><input type="number" data-k="spacingY" value="${d.spacingY}" step="25" min="75"/></div>
+          <div class="field"><label>${L('Long-Span Y Ø', '長跨 Y 筋徑')}</label><select data-k="diaY">${selectOptions([10,12,16,20,25], d.diaY, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing Y (mm)', 'Y 向間距 (mm)')}</label><input type="number" data-k="spacingY" value="${nv(d.spacingY)}" step="25" min="75"/></div>
         </div>
       </div>
     `;
@@ -391,54 +400,54 @@ function renderSidebar() {
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
-          <div class="field"><label>fyv (MPa)</label><input type="number" data-k="fyv" value="${d.fyv}" step="10"/></div>
-          <div class="field"><label>Cover (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>${L('fy (MPa)', '主筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('fyv (MPa)', '箍筋 fyv (MPa)')}</label><input type="number" data-k="fyv" value="${nv(d.fyv)}" step="10"/></div>
+          <div class="field"><label>${L('Cover (mm)', '保護層 (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secGeometry')}</div>
         <div class="grid-3">
-          <div class="field"><label>Width b</label><input type="number" data-k="b" value="${d.b}" step="50"/></div>
-          <div class="field"><label>Depth h</label><input type="number" data-k="h" value="${d.h}" step="50"/></div>
-          <div class="field"><label>Height l0 (m)</label><input type="number" data-k="l0_m" value="${d.l0_m}" step="0.2"/></div>
+          <div class="field"><label>${L('Width b (mm)', '柱寬 b (mm)')}</label><input type="number" data-k="b" value="${nv(d.b)}" step="50"/></div>
+          <div class="field"><label>${L('Depth h (mm)', '柱高 h (mm)')}</label><input type="number" data-k="h" value="${nv(d.h)}" step="50"/></div>
+          <div class="field"><label>${L('Height l0 (m)', '淨高 l0 (m)')}</label><input type="number" data-k="l0_m" value="${nv(d.l0_m)}" step="0.2"/></div>
         </div>
         <div class="grid-3">
           <div class="field">
-            <label>Bracing</label>
+            <label>${L('Bracing', '支撐條件')}</label>
             <select data-k="bracing">
               <option value="braced" ${d.bracing === 'braced' ? 'selected' : ''}>${t('braced')}</option>
               <option value="unbraced" ${d.bracing === 'unbraced' ? 'selected' : ''}>${t('unbraced')}</option>
             </select>
           </div>
-          <div class="field"><label>βx Factor</label><input type="number" data-k="betaX" value="${d.betaX}" step="0.05"/></div>
-          <div class="field"><label>βy Factor</label><input type="number" data-k="betaY" value="${d.betaY}" step="0.05"/></div>
+          <div class="field"><label>${L('βx Factor', '係數 βx')}</label><input type="number" data-k="betaX" value="${nv(d.betaX)}" step="0.05"/></div>
+          <div class="field"><label>${L('βy Factor', '係數 βy')}</label><input type="number" data-k="betaY" value="${nv(d.betaY)}" step="0.05"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secLoads')}</div>
         <div class="grid-2">
-          <div class="field"><label>Axial N (kN)</label><input type="number" data-k="N_kN" value="${d.N_kN}" step="100"/></div>
-          <div class="field"><label>Shear Vx (kN)</label><input type="number" data-k="Vx_kN" value="${d.Vx_kN}" step="10"/></div>
+          <div class="field"><label>${L('Axial N (kN)', '軸力 N (kN)')}</label><input type="number" data-k="N_kN" value="${nv(d.N_kN)}" step="100"/></div>
+          <div class="field"><label>${L('Shear Vx (kN)', '剪力 Vx (kN)')}</label><input type="number" data-k="Vx_kN" value="${nv(d.Vx_kN)}" step="10"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Major Mx (kNm)</label><input type="number" data-k="Mx_kNm" value="${d.Mx_kNm}" step="10"/></div>
-          <div class="field"><label>Minor My (kNm)</label><input type="number" data-k="My_kNm" value="${d.My_kNm}" step="10"/></div>
+          <div class="field"><label>${L('Major Mx (kNm)', '強軸 Mx (kNm)')}</label><input type="number" data-k="Mx_kNm" value="${nv(d.Mx_kNm)}" step="10"/></div>
+          <div class="field"><label>${L('Minor My (kNm)', '弱軸 My (kNm)')}</label><input type="number" data-k="My_kNm" value="${nv(d.My_kNm)}" step="10"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secRebar')}</div>
         <div class="grid-3">
-          <div class="field"><label>Bars on b (nX)</label><input type="number" data-k="nX" value="${d.nX}" min="2" max="8"/></div>
-          <div class="field"><label>Bars on h (nY)</label><input type="number" data-k="nY" value="${d.nY}" min="2" max="8"/></div>
-          <div class="field"><label>Main Ø</label><select data-k="barDia">${selectOptions([16,20,25,32,40], d.barDia, 'T')}</select></div>
+          <div class="field"><label>${L('Bars on b (nX)', 'b 邊筋數 nX')}</label><input type="number" data-k="nX" value="${nv(d.nX)}" min="2" max="8"/></div>
+          <div class="field"><label>${L('Bars on h (nY)', 'h 邊筋數 nY')}</label><input type="number" data-k="nY" value="${nv(d.nY)}" min="2" max="8"/></div>
+          <div class="field"><label>${L('Main Ø', '主筋直徑')}</label><select data-k="barDia">${selectOptions([16,20,25,32,40], d.barDia, 'T')}</select></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Link Ø</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
-          <div class="field"><label>Link Spacing</label><input type="number" data-k="linkSpacing" value="${d.linkSpacing}" step="25" min="75"/></div>
+          <div class="field"><label>${L('Link Ø', '箍筋直徑')}</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>${L('Link Spacing (mm)', '箍筋間距 (mm)')}</label><input type="number" data-k="linkSpacing" value="${nv(d.linkSpacing)}" step="25" min="75"/></div>
         </div>
       </div>
     `;
@@ -451,17 +460,17 @@ function renderSidebar() {
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
-          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('Cover c (mm)', '保護層 c (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secGeometry')}</div>
         <div class="grid-3">
-          <div class="field"><label>Thick hw</label><input type="number" data-k="hw" value="${d.hw}" step="25"/></div>
-          <div class="field"><label>Length Lw</label><input type="number" data-k="Lw" value="${d.Lw}" step="200"/></div>
-          <div class="field"><label>Height l0 (m)</label><input type="number" data-k="l0_m" value="${d.l0_m}" step="0.2"/></div>
+          <div class="field"><label>${L('Thick hw (mm)', '牆厚 hw (mm)')}</label><input type="number" data-k="hw" value="${nv(d.hw)}" step="25"/></div>
+          <div class="field"><label>${L('Length Lw (mm)', '牆長 Lw (mm)')}</label><input type="number" data-k="Lw" value="${nv(d.Lw)}" step="200"/></div>
+          <div class="field"><label>${L('Height l0 (m)', '淨高 l0 (m)')}</label><input type="number" data-k="l0_m" value="${nv(d.l0_m)}" step="0.2"/></div>
         </div>
         <div class="grid-2">
           <div class="field">
@@ -471,31 +480,31 @@ function renderSidebar() {
               <option value="unbraced" ${d.bracing === 'unbraced' ? 'selected' : ''}>${t('unbraced')}</option>
             </select>
           </div>
-          <div class="field"><label>Eff. Height β</label><input type="number" data-k="beta" value="${d.beta}" step="0.05"/></div>
+          <div class="field"><label>${L('Eff. Height β', '有效高度係數 β')}</label><input type="number" data-k="beta" value="${nv(d.beta)}" step="0.05"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secLoads')}</div>
         <div class="grid-2">
-          <div class="field"><label>Total Axial N (kN)</label><input type="number" data-k="N_kN" value="${d.N_kN}" step="200"/></div>
-          <div class="field"><label>In-Plane M (kNm)</label><input type="number" data-k="Min_kNm" value="${d.Min_kNm}" step="200"/></div>
+          <div class="field"><label>${L('Total Axial N (kN)', '總軸力 N (kN)')}</label><input type="number" data-k="N_kN" value="${nv(d.N_kN)}" step="200"/></div>
+          <div class="field"><label>${L('In-Plane M (kNm)', '平面內彎矩 (kNm)')}</label><input type="number" data-k="Min_kNm" value="${nv(d.Min_kNm)}" step="200"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Out-of-Plane (kNm/m)</label><input type="number" data-k="Mout_kNm_m" value="${d.Mout_kNm_m}" step="5"/></div>
-          <div class="field"><label>In-Plane V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="50"/></div>
+          <div class="field"><label>${L('Out-of-Plane (kNm/m)', '平面外彎矩 (kNm/m)')}</label><input type="number" data-k="Mout_kNm_m" value="${nv(d.Mout_kNm_m)}" step="5"/></div>
+          <div class="field"><label>${L('In-Plane V (kN)', '平面內剪力 V (kN)')}</label><input type="number" data-k="V_kN" value="${nv(d.V_kN)}" step="50"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">${t('secRebar')} (2 Layers)</div>
+        <div class="input-group-title">${t('secRebar')} ${L('(2 Layers)', '(雙層雙向)')}</div>
         <div class="grid-2">
-          <div class="field"><label>Vertical Ø (2L)</label><select data-k="vertDia">${selectOptions([10,12,16,20,25,32], d.vertDia, 'T')}</select></div>
-          <div class="field"><label>Vert Spacing (mm)</label><input type="number" data-k="vertSpacing" value="${d.vertSpacing}" step="25" min="75"/></div>
+          <div class="field"><label>${L('Vertical Ø (2L)', '豎向筋徑 (雙層)')}</label><select data-k="vertDia">${selectOptions([10,12,16,20,25,32], d.vertDia, 'T')}</select></div>
+          <div class="field"><label>${L('Vert Spacing (mm)', '豎向間距 (mm)')}</label><input type="number" data-k="vertSpacing" value="${nv(d.vertSpacing)}" step="25" min="75"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Horizontal Ø (2L)</label><select data-k="horizDia">${selectOptions([10,12,16,20,25], d.horizDia, 'T')}</select></div>
-          <div class="field"><label>Horiz Spacing (mm)</label><input type="number" data-k="horizSpacing" value="${d.horizSpacing}" step="25" min="75"/></div>
+          <div class="field"><label>${L('Horizontal Ø (2L)', '水平筋徑 (雙層)')}</label><select data-k="horizDia">${selectOptions([10,12,16,20,25], d.horizDia, 'T')}</select></div>
+          <div class="field"><label>${L('Horiz Spacing (mm)', '水平間距 (mm)')}</label><input type="number" data-k="horizSpacing" value="${nv(d.horizSpacing)}" step="25" min="75"/></div>
         </div>
       </div>
     `;
@@ -508,8 +517,8 @@ function renderSidebar() {
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Link fyv (MPa)</label><input type="number" data-k="fyv" value="${d.fyv}" step="10"/></div>
-          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>${L('Link fyv (MPa)', '箍筋 fyv (MPa)')}</label><input type="number" data-k="fyv" value="${nv(d.fyv)}" step="10"/></div>
+          <div class="field"><label>${L('Cover c (mm)', '保護層 c (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
         </div>
       </div>
 
@@ -517,117 +526,120 @@ function renderSidebar() {
         <div class="input-group-title">${t('secGeometry')}</div>
         <div class="grid-2">
           <div class="field">
-            <label>Column Location</label>
+            <label>${L('Column Location', '柱位置')}</label>
             <select data-k="colLocation">
-              <option value="interior" ${d.colLocation === 'interior' ? 'selected' : ''}>Interior (β ≥ 1.15)</option>
-              <option value="edge" ${d.colLocation === 'edge' ? 'selected' : ''}>Edge (β ≥ 1.40)</option>
-              <option value="corner" ${d.colLocation === 'corner' ? 'selected' : ''}>Corner (β ≥ 1.50)</option>
+              <option value="interior" ${d.colLocation === 'interior' ? 'selected' : ''}>${L('Interior (β ≥ 1.15)', '中柱 (β ≥ 1.15)')}</option>
+              <option value="edge" ${d.colLocation === 'edge' ? 'selected' : ''}>${L('Edge (β ≥ 1.40)', '邊柱 (β ≥ 1.40)')}</option>
+              <option value="corner" ${d.colLocation === 'corner' ? 'selected' : ''}>${L('Corner (β ≥ 1.50)', '角柱 (β ≥ 1.50)')}</option>
             </select>
           </div>
           <div class="field">
-            <label>Column Shape</label>
+            <label>${L('Column Shape', '柱截面形狀')}</label>
             <select data-k="colShape">
-              <option value="rect" ${d.colShape === 'rect' ? 'selected' : ''}>Rectangular</option>
-              <option value="circular" ${d.colShape === 'circular' ? 'selected' : ''}>Circular (Øcx)</option>
+              <option value="rect" ${d.colShape === 'rect' ? 'selected' : ''}>${L('Rectangular', '矩形柱')}</option>
+              <option value="circular" ${d.colShape === 'circular' ? 'selected' : ''}>${L('Circular (Øcx)', '圓柱 (Øcx)')}</option>
             </select>
           </div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>Slab h (mm)</label><input type="number" data-k="h" value="${d.h}" step="25"/></div>
-          <div class="field"><label>Col cx (mm)</label><input type="number" data-k="cx" value="${d.cx}" step="50"/></div>
-          <div class="field"><label>Col cy (mm)</label><input type="number" data-k="cy" value="${d.cy}" step="50"/></div>
+          <div class="field"><label>${L('Slab h (mm)', '板厚 h (mm)')}</label><input type="number" data-k="h" value="${nv(d.h)}" step="25"/></div>
+          <div class="field"><label>${L('Col cx (mm)', '柱寬 cx (mm)')}</label><input type="number" data-k="cx" value="${nv(d.cx)}" step="50"/></div>
+          <div class="field"><label>${L('Col cy (mm)', '柱深 cy (mm)')}</label><input type="number" data-k="cy" value="${nv(d.cy)}" step="50"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secLoads')}</div>
         <div class="grid-2">
-          <div class="field"><label>Punching Load V (kN)</label><input type="number" data-k="V_kN" value="${d.V_kN}" step="25"/></div>
-          <div class="field"><label>Moment Mt (kNm)</label><input type="number" data-k="Mt_kNm" value="${d.Mt_kNm}" step="10"/></div>
+          <div class="field"><label>${L('Punching Load V (kN)', '沖切荷載 V (kN)')}</label><input type="number" data-k="V_kN" value="${nv(d.V_kN)}" step="25"/></div>
+          <div class="field"><label>${L('Moment Mt (kNm)', '不平衡彎矩 Mt (kNm)')}</label><input type="number" data-k="Mt_kNm" value="${nv(d.Mt_kNm)}" step="10"/></div>
         </div>
-        <div class="mini-note">Set Mt = 0 to use simplified HK CoP Cl. 6.1.5.6 β factors (1.15 / 1.40 / 1.50).</div>
+        <div class="mini-note">${L('Set Mt = 0 to use simplified HK CoP Cl. 6.1.5.6 β factors (1.15 / 1.40 / 1.50).', '設 Mt = 0 時採用香港守則 Cl. 6.1.5.6 簡化係數 β (1.15 / 1.40 / 1.50)。')}</div>
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">Top Slab Steel &amp; Shear Links</div>
+        <div class="input-group-title">${L('Top Slab Steel & Shear Links', '板頂鋼筋與抗沖切箍筋')}</div>
         <div class="grid-2">
-          <div class="field"><label>Top X Bar Ø</label><select data-k="diaX">${selectOptions([12,16,20,25], d.diaX, 'T')}</select></div>
-          <div class="field"><label>Spacing X (mm)</label><input type="number" data-k="spacingX" value="${d.spacingX}" step="25"/></div>
+          <div class="field"><label>${L('Top X Bar Ø', '頂層 X 筋徑')}</label><select data-k="diaX">${selectOptions([12,16,20,25], d.diaX, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing X (mm)', 'X 向間距 (mm)')}</label><input type="number" data-k="spacingX" value="${nv(d.spacingX)}" step="25"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Top Y Bar Ø</label><select data-k="diaY">${selectOptions([12,16,20,25], d.diaY, 'T')}</select></div>
-          <div class="field"><label>Spacing Y (mm)</label><input type="number" data-k="spacingY" value="${d.spacingY}" step="25"/></div>
+          <div class="field"><label>${L('Top Y Bar Ø', '頂層 Y 筋徑')}</label><select data-k="diaY">${selectOptions([12,16,20,25], d.diaY, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing Y (mm)', 'Y 向間距 (mm)')}</label><input type="number" data-k="spacingY" value="${nv(d.spacingY)}" step="25"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Punch Link Ø</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
-          <div class="field"><label>Legs / Perimeter</label><input type="number" data-k="linksPerPerim" value="${d.linksPerPerim}" step="2" min="4"/></div>
+          <div class="field"><label>${L('Punch Link Ø', '沖切箍筋徑')}</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>${L('Legs / Perimeter', '每圈箍筋肢數')}</label><input type="number" data-k="linksPerPerim" value="${nv(d.linksPerPerim)}" step="2" min="4"/></div>
         </div>
       </div>
     `;
   } else if (mod === 'footing') {
     formHtml = `
       <div class="input-group-card">
-        <div class="input-group-title">${t('secMaterial')} &amp; Soil</div>
+        <div class="input-group-title">${t('secMaterial')} ${L('& Soil', '與地基')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
-          <div class="field"><label>Cover (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
-          <div class="field"><label>q_allow (kPa)</label><input type="number" data-k="qAllow_kPa" value="${d.qAllow_kPa}" step="25"/></div>
+          <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('Cover (mm)', '保護層 (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
+          <div class="field"><label>${L('q_allow (kPa)', '容許承載力 (kPa)')}</label><input type="number" data-k="qAllow_kPa" value="${nv(d.qAllow_kPa)}" step="25"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
         <div class="input-group-title">${t('secGeometry')}</div>
         <div class="grid-3">
-          <div class="field"><label>Lx (m)</label><input type="number" data-k="Lx_m" value="${d.Lx_m}" step="0.2"/></div>
-          <div class="field"><label>Ly (m)</label><input type="number" data-k="Ly_m" value="${d.Ly_m}" step="0.2"/></div>
-          <div class="field"><label>Thick h</label><input type="number" data-k="h" value="${d.h}" step="50"/></div>
+          <div class="field"><label>${L('Lx (m)', '基礎長 Lx (m)')}</label><input type="number" data-k="Lx_m" value="${nv(d.Lx_m)}" step="0.2"/></div>
+          <div class="field"><label>${L('Ly (m)', '基礎寬 Ly (m)')}</label><input type="number" data-k="Ly_m" value="${nv(d.Ly_m)}" step="0.2"/></div>
+          <div class="field"><label>${L('Thick h (mm)', '基厚 h (mm)')}</label><input type="number" data-k="h" value="${nv(d.h)}" step="50"/></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>Col cx</label><input type="number" data-k="cx" value="${d.cx}" step="50"/></div>
-          <div class="field"><label>Col cy</label><input type="number" data-k="cy" value="${d.cy}" step="50"/></div>
-          <div class="field"><label>Soil (m)</label><input type="number" data-k="soilDepth_m" value="${d.soilDepth_m}" step="0.1"/></div>
+          <div class="field"><label>${L('Col cx (mm)', '柱寬 cx (mm)')}</label><input type="number" data-k="cx" value="${nv(d.cx)}" step="50"/></div>
+          <div class="field"><label>${L('Col cy (mm)', '柱深 cy (mm)')}</label><input type="number" data-k="cy" value="${nv(d.cy)}" step="50"/></div>
+          <div class="field"><label>${L('Soil (m)', '覆土深 (m)')}</label><input type="number" data-k="soilDepth_m" value="${nv(d.soilDepth_m)}" step="0.1"/></div>
         </div>
         <hr class="sub-divider" />
         <label class="check-toggle-row">
           <input type="checkbox" data-k="eccentric" ${d.eccentric ? 'checked' : ''} />
-          <span>${state.lang === 'zh' ? '柱身偏心（柱不位於基礎中心）' : 'Column Not at Center (Eccentric Offset)'}</span>
+          <span>${L('Column Not at Center (Eccentric Offset)', '柱身偏心（柱不位於基礎中心）')}</span>
         </label>
         ${d.eccentric ? `
           <div class="grid-2">
-            <div class="field"><label>Offset ex (mm, +R/−L)</label><input type="number" data-k="ex_col_mm" value="${d.ex_col_mm}" step="25"/></div>
-            <div class="field"><label>Offset ey (mm, +T/−B)</label><input type="number" data-k="ey_col_mm" value="${d.ey_col_mm}" step="25"/></div>
+            <div class="field"><label>${L('Offset ex (mm, +R/−L)', 'X 向偏心 ex (mm)')}</label><input type="number" data-k="ex_col_mm" value="${nv(d.ex_col_mm)}" step="25"/></div>
+            <div class="field"><label>${L('Offset ey (mm, +T/−B)', 'Y 向偏心 ey (mm)')}</label><input type="number" data-k="ey_col_mm" value="${nv(d.ey_col_mm)}" step="25"/></div>
           </div>
-          <div class="mini-note">Offset from footing center. Max ±${Math.round(Math.max(0, (d.Lx_m * 1000 - d.cx) / 2))} mm (X), ±${Math.round(Math.max(0, (d.Ly_m * 1000 - d.cy) / 2))} mm (Y).</div>
+          <div class="mini-note">${L(
+            `Offset from footing center. Max ±${Math.round(Math.max(0, (d.Lx_m * 1000 - d.cx) / 2))} mm (X), ±${Math.round(Math.max(0, (d.Ly_m * 1000 - d.cy) / 2))} mm (Y).`,
+            `相對基礎中心偏心距。最大 ±${Math.round(Math.max(0, (d.Lx_m * 1000 - d.cx) / 2))} mm (X)、±${Math.round(Math.max(0, (d.Ly_m * 1000 - d.cy) / 2))} mm (Y)。`
+          )}</div>
         ` : ''}
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">SLS &amp; ULS Column Actions</div>
+        <div class="input-group-title">${L('SLS & ULS Column Actions', '柱底 SLS 與 ULS 荷載')}</div>
         <div class="grid-3">
-          <div class="field"><label>N_SLS (kN)</label><input type="number" data-k="Nsls_kN" value="${d.Nsls_kN}" step="50"/></div>
-          <div class="field"><label>Mx_SLS</label><input type="number" data-k="Mxsls_kNm" value="${d.Mxsls_kNm}" step="10"/></div>
-          <div class="field"><label>My_SLS</label><input type="number" data-k="Mysls_kNm" value="${d.Mysls_kNm}" step="10"/></div>
+          <div class="field"><label>${L('N_SLS (kN)', '軸力 N_SLS (kN)')}</label><input type="number" data-k="Nsls_kN" value="${nv(d.Nsls_kN)}" step="50"/></div>
+          <div class="field"><label>${L('Mx_SLS (kNm)', '彎矩 Mx_SLS')}</label><input type="number" data-k="Mxsls_kNm" value="${nv(d.Mxsls_kNm)}" step="10"/></div>
+          <div class="field"><label>${L('My_SLS (kNm)', '彎矩 My_SLS')}</label><input type="number" data-k="Mysls_kNm" value="${nv(d.Mysls_kNm)}" step="10"/></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>N_ULS (kN)</label><input type="number" data-k="Nuls_kN" value="${d.Nuls_kN}" step="50"/></div>
-          <div class="field"><label>Mx_ULS</label><input type="number" data-k="Mxuls_kNm" value="${d.Mxuls_kNm}" step="10"/></div>
-          <div class="field"><label>My_ULS</label><input type="number" data-k="Myuls_kNm" value="${d.Myuls_kNm}" step="10"/></div>
+          <div class="field"><label>${L('N_ULS (kN)', '軸力 N_ULS (kN)')}</label><input type="number" data-k="Nuls_kN" value="${nv(d.Nuls_kN)}" step="50"/></div>
+          <div class="field"><label>${L('Mx_ULS (kNm)', '彎矩 Mx_ULS')}</label><input type="number" data-k="Mxuls_kNm" value="${nv(d.Mxuls_kNm)}" step="10"/></div>
+          <div class="field"><label>${L('My_ULS (kNm)', '彎矩 My_ULS')}</label><input type="number" data-k="Myuls_kNm" value="${nv(d.Myuls_kNm)}" step="10"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">Bottom Footing Rebar Mesh</div>
+        <div class="input-group-title">${L('Bottom Footing Rebar Mesh', '基礎底層配筋網')}</div>
         <div class="grid-2">
-          <div class="field"><label>X-Dir Bar Ø</label><select data-k="diaX">${selectOptions([12,16,20,25,32], d.diaX, 'T')}</select></div>
-          <div class="field"><label>Spacing X (mm)</label><input type="number" data-k="spacingX" value="${d.spacingX}" step="25"/></div>
+          <div class="field"><label>${L('X-Dir Bar Ø', 'X 向筋徑')}</label><select data-k="diaX">${selectOptions([12,16,20,25,32], d.diaX, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing X (mm)', 'X 向間距 (mm)')}</label><input type="number" data-k="spacingX" value="${nv(d.spacingX)}" step="25"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Y-Dir Bar Ø</label><select data-k="diaY">${selectOptions([12,16,20,25,32], d.diaY, 'T')}</select></div>
-          <div class="field"><label>Spacing Y (mm)</label><input type="number" data-k="spacingY" value="${d.spacingY}" step="25"/></div>
+          <div class="field"><label>${L('Y-Dir Bar Ø', 'Y 向筋徑')}</label><select data-k="diaY">${selectOptions([12,16,20,25,32], d.diaY, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing Y (mm)', 'Y 向間距 (mm)')}</label><input type="number" data-k="spacingY" value="${nv(d.spacingY)}" step="25"/></div>
         </div>
       </div>
     `;
@@ -641,53 +653,53 @@ function renderSidebar() {
           <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>fy (MPa)</label><input type="number" data-k="fy" value="${d.fy}" step="10"/></div>
-          <div class="field"><label>Cover c (mm)</label><input type="number" data-k="cover" value="${d.cover}" step="5"/></div>
+          <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('Cover c (mm)', '保護層 c (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">Stair Flight &amp; Landing Geometry</div>
+        <div class="input-group-title">${L('Stair Flight & Landing Geometry', '梯段與平台幾何尺寸')}</div>
         <div class="field">
-          <label>Support Condition</label>
+          <label>${L('Support Condition', '支座條件')}</label>
           <select data-k="support">
-            <option value="simple" ${d.support === 'simple' ? 'selected' : ''}>Simply Supported (M = Mss, L/d = 20)</option>
-            <option value="continuous" ${d.support === 'continuous' ? 'selected' : ''}>Continuous Flight (0.8·Mss, L/d = 26)</option>
+            <option value="simple" ${d.support === 'simple' ? 'selected' : ''}>${L('Simply Supported (M = Mss, L/d = 20)', '簡支梯段 (M = Mss, L/d = 20)')}</option>
+            <option value="continuous" ${d.support === 'continuous' ? 'selected' : ''}>${L('Continuous Flight (0.8·Mss, L/d = 26)', '連續梯段 (0.8·Mss, L/d = 26)')}</option>
           </select>
         </div>
         <div class="grid-3">
-          <div class="field"><label>Waist hw</label><input type="number" data-k="hw" value="${d.hw}" step="25"/></div>
-          <div class="field"><label>Riser R</label><input type="number" data-k="riser" value="${d.riser}" step="5"/></div>
-          <div class="field"><label>Going G</label><input type="number" data-k="going" value="${d.going}" step="10"/></div>
+          <div class="field"><label>${L('Waist hw (mm)', '腰板厚 hw (mm)')}</label><input type="number" data-k="hw" value="${nv(d.hw)}" step="25"/></div>
+          <div class="field"><label>${L('Riser R (mm)', '級高 R (mm)')}</label><input type="number" data-k="riser" value="${nv(d.riser)}" step="5"/></div>
+          <div class="field"><label>${L('Going G (mm)', '級深 G (mm)')}</label><input type="number" data-k="going" value="${nv(d.going)}" step="10"/></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>Treads (n)</label><input type="number" data-k="nTreads" value="${d.nTreads}" min="2" max="24"/></div>
-          <div class="field"><label>Land 1 (m)</label><input type="number" data-k="Lland1_m" value="${d.Lland1_m}" step="0.1"/></div>
-          <div class="field"><label>Land 2 (m)</label><input type="number" data-k="Lland2_m" value="${d.Lland2_m}" step="0.1"/></div>
+          <div class="field"><label>${L('Treads (n)', '踏步數 (n)')}</label><input type="number" data-k="nTreads" value="${nv(d.nTreads)}" min="2" max="24"/></div>
+          <div class="field"><label>${L('Land 1 (m)', '下平台 L1 (m)')}</label><input type="number" data-k="Lland1_m" value="${nv(d.Lland1_m)}" step="0.1"/></div>
+          <div class="field"><label>${L('Land 2 (m)', '上平台 L2 (m)')}</label><input type="number" data-k="Lland2_m" value="${nv(d.Lland2_m)}" step="0.1"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">Finishes &amp; Imposed Load</div>
+        <div class="input-group-title">${L('Finishes & Imposed Load', '飾面恒載與活載')}</div>
         <div class="grid-2">
-          <div class="field"><label>Finishes (kPa)</label><input type="number" data-k="finishes_kPa" value="${d.finishes_kPa}" step="0.2"/></div>
-          <div class="field"><label>Live Qk (kPa)</label><input type="number" data-k="qk_kPa" value="${d.qk_kPa}" step="0.5"/></div>
+          <div class="field"><label>${L('Finishes (kPa)', '飾面恒載 (kPa)')}</label><input type="number" data-k="finishes_kPa" value="${nv(d.finishes_kPa)}" step="0.2"/></div>
+          <div class="field"><label>${L('Live Qk (kPa)', '活載 Qk (kPa)')}</label><input type="number" data-k="qk_kPa" value="${nv(d.qk_kPa)}" step="0.5"/></div>
         </div>
       </div>
 
       <div class="input-group-card">
-        <div class="input-group-title">Waist Slab Reinforcement</div>
+        <div class="input-group-title">${L('Waist Slab Reinforcement', '腰板配筋配置')}</div>
         <div class="grid-2">
-          <div class="field"><label>Midspan Bot Ø</label><select data-k="diaMain">${selectOptions([10,12,16,20,25], d.diaMain, 'T')}</select></div>
-          <div class="field"><label>Bot Spacing (mm)</label><input type="number" data-k="spacingMain" value="${d.spacingMain}" step="25"/></div>
+          <div class="field"><label>${L('Midspan Bot Ø', '跨中底筋徑')}</label><select data-k="diaMain">${selectOptions([10,12,16,20,25], d.diaMain, 'T')}</select></div>
+          <div class="field"><label>${L('Bot Spacing (mm)', '底筋間距 (mm)')}</label><input type="number" data-k="spacingMain" value="${nv(d.spacingMain)}" step="25"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Support Top Ø</label><select data-k="diaTop">${selectOptions([10,12,16,20,25], d.diaTop, 'T')}</select></div>
-          <div class="field"><label>Top Spacing (mm)</label><input type="number" data-k="spacingTop" value="${d.spacingTop}" step="25"/></div>
+          <div class="field"><label>${L('Support Top Ø', '支座面筋徑')}</label><select data-k="diaTop">${selectOptions([10,12,16,20,25], d.diaTop, 'T')}</select></div>
+          <div class="field"><label>${L('Top Spacing (mm)', '面筋間距 (mm)')}</label><input type="number" data-k="spacingTop" value="${nv(d.spacingTop)}" step="25"/></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Dist. Bar Ø</label><select data-k="diaDist">${selectOptions([10,12,16], d.diaDist, 'T')}</select></div>
-          <div class="field"><label>Dist. Spacing (mm)</label><input type="number" data-k="spacingDist" value="${d.spacingDist}" step="25"/></div>
+          <div class="field"><label>${L('Dist. Bar Ø', '分佈筋直徑')}</label><select data-k="diaDist">${selectOptions([10,12,16], d.diaDist, 'T')}</select></div>
+          <div class="field"><label>${L('Dist. Spacing (mm)', '分佈筋間距 (mm)')}</label><input type="number" data-k="spacingDist" value="${nv(d.spacingDist)}" step="25"/></div>
         </div>
       </div>
     `;
@@ -711,24 +723,117 @@ function renderSidebar() {
     });
   });
 
-  // Bind all inputs/selects
+  // Bind all inputs/selects — clearing a numeric field stores NaN instead of silently retaining stale values
   $('sidebarPanel').querySelectorAll('[data-k]').forEach(el => {
     const key = el.dataset.k;
     const evt = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
     el.addEventListener(evt, () => {
       if (el.type === 'checkbox') {
         state[mod][key] = el.checked;
-      } else if (el.type === 'number' || (el.tagName === 'SELECT' && !isNaN(Number(el.value)))) {
+      } else if (el.type === 'number') {
+        const raw = el.value.trim();
+        state[mod][key] = raw === '' ? NaN : parseFloat(raw);
+      } else if (el.tagName === 'SELECT' && !isNaN(Number(el.value))) {
         const val = parseFloat(el.value);
-        if (Number.isFinite(val)) state[mod][key] = val;
+        state[mod][key] = Number.isFinite(val) ? val : NaN;
       } else {
         state[mod][key] = el.value;
       }
-      // Re-render sidebar only if conditional UI sections changed
       if (key === 'beamType' || key === 'slabType' || key === 'eccentric') renderSidebar();
       recalculateAndRender();
     });
   });
+}
+
+// ==================== STRICT INPUT VALIDATION ====================
+function validateModuleInputs(mod, d) {
+  const isZh = state.lang === 'zh';
+  const L = (en, zh) => (isZh ? zh : en);
+  const errs = [];
+  const reqPos = (k, lbl) => {
+    if (!Number.isFinite(d[k]) || d[k] <= 0) errs.push(L(`${lbl} must be > 0`, `${lbl} 必須大於 0`));
+  };
+  const reqNonNeg = (k, lbl) => {
+    if (!Number.isFinite(d[k]) || d[k] < 0) errs.push(L(`${lbl} must be ≥ 0`, `${lbl} 必須 ≥ 0`));
+  };
+  const reqFin = (k, lbl) => {
+    if (!Number.isFinite(d[k])) errs.push(L(`${lbl} is required`, `${lbl} 不可留空`));
+  };
+
+  if (mod === 'beam') {
+    reqPos('fy', 'fy'); reqPos('fyv', 'fyv'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('bw', 'bw'); reqPos('h', 'h'); reqPos('span_m', L('Span L', '跨度 L'));
+    if (d.beamType === 'flanged') {
+      reqPos('bf', 'bf'); reqPos('hf', 'hf');
+      if (Number.isFinite(d.hf) && Number.isFinite(d.h) && d.hf >= d.h) errs.push(L('hf must be < h', '翼緣厚 hf 必須小於梁高 h'));
+    }
+    reqFin('M_kNm', 'M'); reqFin('V_kN', 'V'); reqNonNeg('T_kNm', 'T');
+    reqPos('nBot', 'nBot'); reqPos('nTop', 'nTop'); reqPos('linkSpacing', L('Link Spacing', '箍筋間距'));
+    if (Number.isFinite(d.h) && Number.isFinite(d.cover) && d.h - d.cover - d.linkDia - d.diaBot / 2 <= 20) {
+      errs.push(L('Effective depth d must be > 20 mm', '有效高度 d 必須大於 20 mm'));
+    }
+  } else if (mod === 'slab') {
+    reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('h', 'h'); reqPos('lx_m', 'lx'); reqPos('ly_m', 'ly');
+    reqNonNeg('gk_kPa', 'Gk'); reqNonNeg('qk_kPa', 'Qk');
+    reqPos('spacingX', 's_x'); reqPos('spacingY', 's_y');
+    if (Number.isFinite(d.h) && Number.isFinite(d.cover) && d.h - d.cover - d.diaX - d.diaY / 2 <= 10) {
+      errs.push(L('Slab effective depth must be > 10 mm', '樓板有效高度必須大於 10 mm'));
+    }
+  } else if (mod === 'column') {
+    reqPos('fy', 'fy'); reqPos('fyv', 'fyv'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('b', 'b'); reqPos('h', 'h'); reqPos('l0_m', 'l0');
+    reqPos('betaX', 'βx'); reqPos('betaY', 'βy');
+    reqFin('N_kN', 'N'); reqFin('Mx_kNm', 'Mx'); reqFin('My_kNm', 'My'); reqFin('Vx_kN', 'Vx');
+    reqPos('nX', 'nX'); reqPos('nY', 'nY'); reqPos('linkSpacing', L('Link Spacing', '箍筋間距'));
+  } else if (mod === 'wall') {
+    reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('hw', 'hw'); reqPos('Lw', 'Lw'); reqPos('l0_m', 'l0'); reqPos('beta', 'β');
+    reqFin('N_kN', 'N'); reqFin('Min_kNm', 'Min'); reqFin('Mout_kNm_m', 'Mout'); reqFin('V_kN', 'V');
+    reqPos('vertSpacing', 's_v'); reqPos('horizSpacing', 's_h');
+  } else if (mod === 'punching') {
+    reqPos('fyv', 'fyv'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('h', 'h'); reqPos('cx', 'cx'); reqPos('cy', 'cy');
+    reqNonNeg('V_kN', 'V'); reqFin('Mt_kNm', 'Mt');
+    reqPos('spacingX', 's_x'); reqPos('spacingY', 's_y'); reqPos('linksPerPerim', L('Legs/Perim', '每圈箍筋數'));
+  } else if (mod === 'footing') {
+    reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層')); reqPos('qAllow_kPa', 'q_allow');
+    reqPos('Lx_m', 'Lx'); reqPos('Ly_m', 'Ly'); reqPos('h', 'h');
+    reqPos('cx', 'cx'); reqPos('cy', 'cy'); reqNonNeg('soilDepth_m', L('Soil Depth', '覆土深'));
+    if (d.eccentric) { reqFin('ex_col_mm', 'ex'); reqFin('ey_col_mm', 'ey'); }
+    reqFin('Nsls_kN', 'N_SLS'); reqFin('Mxsls_kNm', 'Mx_SLS'); reqFin('Mysls_kNm', 'My_SLS');
+    reqFin('Nuls_kN', 'N_ULS'); reqFin('Mxuls_kNm', 'Mx_ULS'); reqFin('Myuls_kNm', 'My_ULS');
+    reqPos('spacingX', 's_x'); reqPos('spacingY', 's_y');
+  } else {
+    reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('hw', 'hw'); reqPos('riser', 'R'); reqPos('going', 'G'); reqPos('nTreads', 'n');
+    reqNonNeg('Lland1_m', 'L1'); reqNonNeg('Lland2_m', 'L2');
+    reqNonNeg('finishes_kPa', L('Finishes', '飾面恒載')); reqNonNeg('qk_kPa', 'Qk');
+    reqPos('spacingMain', 's_main'); reqPos('spacingTop', 's_top'); reqPos('spacingDist', 's_dist');
+  }
+  return errs;
+}
+
+function renderInvalidInputState(errors) {
+  const isZh = state.lang === 'zh';
+  const btnEx = $('btnExportExcel');
+  const btnPr = $('btnPrint');
+  if (btnEx) btnEx.disabled = true;
+  if (btnPr) btnPr.disabled = true;
+
+  $('statusBannerWrap').innerHTML = `
+    <div class="status-banner fail">
+      <div class="status-left">
+        <div class="status-pill">${isZh ? '輸入無效' : 'INVALID INPUT'}</div>
+        <div>
+          <div class="status-title">${isZh ? '請檢查空白或無效的數值輸入' : 'Invalid or Missing Numeric Inputs'}</div>
+          <div class="status-sub">${errors.join(' · ')}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  $('overviewGrid').innerHTML = '';
+  $('checksGrid').innerHTML = '';
 }
 
 // ==================== MAIN CALCULATION & RENDERING ====================
@@ -737,6 +842,16 @@ function recalculateAndRender() {
   const d = state[mod];
   const now = new Date().toISOString().slice(0, 10);
   $('printMeta').innerHTML = `Ref: <strong>${d.ref || mod.toUpperCase()}</strong><br/>Date: ${now}`;
+
+  const errs = validateModuleInputs(mod, d);
+  if (errs.length > 0) {
+    renderInvalidInputState(errs);
+    return;
+  }
+  const btnEx = $('btnExportExcel');
+  const btnPr = $('btnPrint');
+  if (btnEx) btnEx.disabled = false;
+  if (btnPr) btnPr.disabled = false;
 
   if (mod === 'beam') renderBeamResults(d, checkBeamCoP2013(d));
   else if (mod === 'slab') renderSlabResults(d, checkSlabCoP2013(d));
@@ -1030,7 +1145,7 @@ function renderColumnResults(d, res) {
     <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
       <div class="check-top"><div class="check-title-wrap"><h3>4. HK CoP Concrete 2013 Column Detailing</h3><div class="check-clause">Clause 9.5 (HK 0.8% Min Longitudinal Steel Rule)</div></div>${badgeHtml(dt.pass)}</div>
       <table class="calc-table">
-        <tr><td>Longitudinal Steel Ratio ρ (0.8% – 4.0%)</td><td><strong>${res.rebar.rhoPct}%</strong> (Asc = ${res.rebar.Asc} mm²)</td></tr>
+        <tr><td>Longitudinal Steel Ratio ρ (0.8% – 6.0%, Cl. 9.5.1)</td><td><strong>${res.rebar.rhoPct}%</strong> (Asc = ${res.rebar.Asc} mm²)</td></tr>
         <tr><td>Link Diameter &amp; Spacing vs Limits</td><td>T${d.linkDia}@${d.linkSpacing} mm (≥T${dt.minLinkDia}, ≤${dt.maxLinkSp} mm)</td></tr>
       </table>
       ${formulaBlockHtml(fs.detailing)}

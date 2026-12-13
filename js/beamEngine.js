@@ -139,14 +139,16 @@ export function checkBeamCoP2013(inputs) {
   const vcCalc = calcConcreteShearVc(AsProv, bw, d, fcu, true);
   const vc = vcCalc.vc;
 
-  const AsvSvMin = (0.4 * bw) / fyvd;
+  // Table 6.2 Note 2: for fcu > 40 MPa, vr = 0.4 * (fcu/40)^(2/3)
+  const vr = fcu > 40 ? 0.4 * Math.pow(fcu / 40, 2 / 3) : 0.4;
+  const AsvSvMin = (vr * bw) / fyvd;
   let AsvSvReq = AsvSvMin;
-  let shearRegime = 'Minimum links (v ≤ vc + 0.4)';
+  let shearRegime = `Minimum links (v ≤ vc + vr = ${(vc + vr).toFixed(2)} MPa)`;
   if (v > vMax) {
     shearRegime = 'FAIL: Concrete diagonal crushing (v > vmax)';
     AsvSvReq = (bw * (v - vc)) / fyvd;
-  } else if (v > vc + 0.4) {
-    shearRegime = 'Design shear links required (v > vc + 0.4)';
+  } else if (v > vc + vr) {
+    shearRegime = `Design shear links required (v > vc + vr = ${(vc + vr).toFixed(2)} MPa)`;
     AsvSvReq = Math.max(AsvSvMin, (bw * (v - vc)) / fyvd);
   } else if (v < 0.5 * vc) {
     shearRegime = 'Nominal / minimum links (v < 0.5·vc)';
@@ -289,9 +291,11 @@ export function checkBeamCoP2013(inputs) {
         sub: `0.632 × (${vcCalc.rhoPct})^(1/3) × ${vcCalc.depthFactor} × ${vcCalc.fcuFactor} = ${vc} N/mm²`
       },
       {
-        label: 'Shear Links Asv/sv Required vs Provided (Cl. 6.1.2.5)',
-        formula: 'Asv/sv ≥ max[ b_w·(v − vc)/(0.87·fyv) , 0.4·b_w/(0.87·fyv) ] ;  sv ≤ 0.75·d',
-        sub: `Req = ${AsvSvReq.toFixed(3)} mm²/mm vs Prov ${linkLegs}L-T${linkDia}@${linkSpacing} (${AsvSvProv.toFixed(3)} mm²/mm); s_v = ${linkSpacing} ≤ ${Math.round(maxLinkSpacing)} mm`
+        label: 'Shear Links Asv/sv Required vs Provided (Cl. 6.1.2.5, Table 6.2 Note 2)',
+        formula: fcu > 40
+          ? 'vr = 0.4·(fcu/40)^(2/3) ;  Asv/sv ≥ max[ b_w·(v − vc)/(0.87·fyv) , vr·b_w/(0.87·fyv) ] ;  sv ≤ 0.75·d'
+          : 'vr = 0.40 MPa ;  Asv/sv ≥ max[ b_w·(v − vc)/(0.87·fyv) , 0.4·b_w/(0.87·fyv) ] ;  sv ≤ 0.75·d',
+        sub: `vr = ${vr.toFixed(3)} MPa → Min = ${AsvSvMin.toFixed(3)}, Req = ${AsvSvReq.toFixed(3)} mm²/mm vs Prov ${linkLegs}L-T${linkDia}@${linkSpacing} (${AsvSvProv.toFixed(3)} mm²/mm); s_v = ${linkSpacing} ≤ ${Math.round(maxLinkSpacing)} mm`
       }
     ],
     torsion: [
@@ -346,11 +350,12 @@ export function checkBeamCoP2013(inputs) {
   // =========================================================================
   // OVERALL SUMMARY
   // =========================================================================
+  const urDetailing = (spacingCongested || spacingTooWide) ? Math.max(1.01, urCrack) : Math.min(0.95, urCrack);
   const checks = [
     { key: 'Flexure (Cl. 6.1.2.4)', ur: urFlexure },
     { key: 'Shear (Cl. 6.1.2.5)', ur: urShear },
     { key: 'Deflection (Tbl. 7.3–7.5)', ur: urDeflection },
-    { key: 'Bar Spacing / Cracking (Cl. 7.2)', ur: (spacingCongested || spacingTooWide) ? Math.max(1.01, urCrack) : Math.min(0.95, urCrack) }
+    { key: 'Bar Spacing / Cracking (Cl. 7.2)', ur: urDetailing }
   ];
   if (torsionActive) {
     checks.push({ key: 'Torsion & Shear-Torsion (Cl. 6.3)', ur: urTorsion });
@@ -394,7 +399,9 @@ export function checkBeamCoP2013(inputs) {
       v: +v.toFixed(2),
       vMax,
       vc,
+      vr: +vr.toFixed(3),
       regime: shearRegime,
+      AsvSvMin: +AsvSvMin.toFixed(3),
       AsvSvReq: +AsvSvReq.toFixed(3),
       AsvSvProv: +AsvSvProv.toFixed(3),
       maxLinkSpacing: Math.round(maxLinkSpacing),
@@ -443,6 +450,7 @@ export function checkBeamCoP2013(inputs) {
       spacingCongested,
       spacingTooWide,
       lbdBot_mm,
+      ur: +urDetailing.toFixed(3),
       pass: !spacingCongested && !spacingTooWide
     },
     formulaSheets,

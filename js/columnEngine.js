@@ -263,13 +263,13 @@ export function checkColumnCoP2013(inputs) {
   // =========================================================================
   // 4. HK COP CONCRETE 2013 DETAILING RULES (Cl. 9.5)
   // =========================================================================
-  const minRho = 0.8;  // HK BD CoP 2013 Cl. 9.5.1.1: 0.8% minimum!
-  const maxRho = 4.0;  // 4.0% max away from laps
+  const minRho = 0.8;  // HK BD CoP 2013 Cl. 9.5.1.1: 0.8% minimum
+  const maxRho = 6.0;  // HK BD CoP 2013 Cl. 9.5.1: 6.0% max for vertically cast columns (10% at laps)
   const minLinkDia = Math.max(6, Math.ceil(barDia / 4));
   const maxLinkSp = Math.min(12 * barDia, b, h, 300);
   const detIssues = [];
   if (rhoPct < minRho) detIssues.push(`ρ = ${rhoPct.toFixed(2)}% < HK min 0.8%`);
-  if (rhoPct > maxRho) detIssues.push(`ρ = ${rhoPct.toFixed(2)}% > max 4.0%`);
+  if (rhoPct > maxRho) detIssues.push(`ρ = ${rhoPct.toFixed(2)}% > max 6.0% (Cl. 9.5.1)`);
   if (linkDia < minLinkDia) detIssues.push(`Link Ø${linkDia} < min Ø${minLinkDia}`);
   if (linkSpacing > maxLinkSp) detIssues.push(`Link spacing ${linkSpacing} > max ${maxLinkSp} mm`);
   if (Math.max(slendX, slendY) > maxSlendLimit) detIssues.push(`Slenderness > max ${maxSlendLimit}`);
@@ -317,8 +317,8 @@ export function checkColumnCoP2013(inputs) {
     ],
     detailing: [
       {
-        label: 'HK CoP Concrete 2013 Column Steel Ratio & Link Limits (Cl. 9.5)',
-        formula: '0.8% ≤ ρ = 100·Asc/(b·h) ≤ 4.0% ;  Ø_link ≥ max(Ø/4, 6) ;  s_v ≤ min(12·Ø, b, h, 300)',
+        label: 'HK CoP Concrete 2013 Column Steel Ratio & Link Limits (Cl. 9.5.1)',
+        formula: '0.8% ≤ ρ = 100·Asc/(b·h) ≤ 6.0% (vertically cast) ;  Ø_link ≥ max(Ø/4, 6) ;  s_v ≤ min(12·Ø, b, h, 300)',
         sub: `ρ = ${rhoPct.toFixed(2)}% (${Math.round(Asc)}/${Ac} mm²); Links T${linkDia}@${linkSpacing} mm (min Ø${minLinkDia}, max s_v=${maxLinkSp} mm)`
       }
     ]

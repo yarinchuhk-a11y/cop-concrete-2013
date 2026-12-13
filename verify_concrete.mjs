@@ -53,6 +53,12 @@ assert(!renderBeamSVG(beam1In, beam1).includes('NaN'), 'Beam SVG valid');
 const beam2In = { beamType: 'rect', fcu: 50, fy: 500, fyv: 500, cover: 40, bw: 500, bf: 1500, hf: 200, h: 1000, span_m: 9.0, support: 'simple', M_kNm: 2650, V_kN: 1250, nBot: 8, diaBot: 32, nTop: 4, diaTop: 32, linkLegs: 4, linkDia: 12, linkSpacing: 125 };
 const beam2 = checkBeamCoP2013(beam2In);
 assert(beam2.flexure.K > 0.120 && beam2.flexure.AsPrimeReq > 0, `Heavy C50 transfer beam triggers doubly reinforced (K=${beam2.flexure.K}, As'=${beam2.flexure.AsPrimeReq})`);
+approx(beam2.detailing.ur, 1.600, 0.5, 'Transfer beam detailing UR = 32 / 20 = 1.600 (matches Excel live formula)');
+
+// Audit Regression: Table 6.2 Note 2 for fcu > 40 -> vr = 0.4 * (fcu/40)^(2/3)
+const beamC50LowV = checkBeamCoP2013({ ...beam2In, M_kNm: 400, V_kN: 100, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16 });
+approx(beamC50LowV.shear.vr, 0.4 * Math.pow(50 / 40, 2 / 3), 0.3, 'C50 Table 6.2 Note 2 vr = 0.4*(50/40)^(2/3) = 0.464 MPa');
+approx(beamC50LowV.shear.AsvSvReq, 0.5335, 0.5, 'C50 bw=500 fyv=500 low-shear Asv/sv_min ≈ 0.534 mm2/mm (not 0.460)');
 
 const beam3In = { beamType: 'flanged', fcu: 40, fy: 500, fyv: 500, cover: 35, bw: 300, bf: 1500, hf: 160, h: 600, span_m: 8.0, support: 'simple', M_kNm: 410, V_kN: 260, nBot: 4, diaBot: 25, nTop: 2, diaTop: 16, linkLegs: 2, linkDia: 10, linkSpacing: 150 };
 const beam3 = checkBeamCoP2013(beam3In);
@@ -90,6 +96,12 @@ assert(!renderNMChartSVG(col1.biaxial.activeEnv, col1.biaxial.N_kN, col1.biaxial
 const colSlenderIn = { fcu: 45, fy: 500, fyv: 500, cover: 40, b: 450, h: 450, l0_m: 6.0, bracing: 'unbraced', betaX: 1.2, betaY: 1.2, N_kN: 1450, Mx_kNm: 120, My_kNm: 60, Vx_kN: 75, nX: 4, nY: 4, barDia: 25, linkDia: 10, linkSpacing: 175 };
 const colSlender = checkColumnCoP2013(colSlenderIn);
 assert(colSlender.slenderness.isSlender === true && colSlender.slenderness.MaddX_kNm > 0, `Unbraced slender column computes Madd (${colSlender.slenderness.MaddX_kNm} kNm)`);
+
+// Audit Regression: Cl. 9.5.1 vertically cast column max longitudinal steel = 6.0% (not 4.0%)
+const col5Pct = checkColumnCoP2013({ ...col1In, b: 450, h: 450, nX: 4, nY: 4, barDia: 32, N_kN: 3000, Mx_kNm: 100, My_kNm: 50 }); // 12*804.25/(450*450) = 4.77%
+assert(col5Pct.rebar.rhoPct > 4.0 && col5Pct.rebar.rhoPct <= 6.0 && col5Pct.detailing.pass === true, `Cl. 9.5.1 allows column ρ = ${col5Pct.rebar.rhoPct}% (4%–6%)`);
+const colOver6 = checkColumnCoP2013({ ...col1In, b: 400, h: 400, nX: 4, nY: 4, barDia: 32 }); // 12*804.25/160000 = 6.03%
+assert(colOver6.rebar.rhoPct > 6.0 && colOver6.detailing.pass === false, `Cl. 9.5.1 rejects column ρ = ${colOver6.rebar.rhoPct}% (> 6.0%)`);
 
 // 6. RC WALL TESTS (Core Shear Wall & Slender Basement Wall)
 const wall1In = { fcu: 45, fy: 500, cover: 35, hw: 300, Lw: 3600, l0_m: 3.8, bracing: 'braced', beta: 0.75, N_kN: 5200, Min_kNm: 4800, Mout_kNm_m: 25, V_kN: 1450, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 175 };
@@ -227,6 +239,7 @@ function decodeAscii(bytes) {
 }
 const excelModules = [
   ['beam', beamTorIn, beamTor, 'en', 100],
+  ['beam', beam2In, beam2, 'en', 100],
   ['beam', beam3In, beam3, 'zh', 100],
   ['slab', slab1In, slab1, 'en', 80],
   ['column', col1In, col1, 'en', 250],
