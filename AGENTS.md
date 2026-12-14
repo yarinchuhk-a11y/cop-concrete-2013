@@ -11,21 +11,22 @@ This file provides project architecture, Hong Kong engineering invariants, and w
 - **Languages**: Bilingual English (`en`) and Traditional Chinese (`zh`). Maintain 100% key parity in `js/i18n.js`.
 
 ## 2. File Map
-- `index.html` — Main shell, 7 module tabs (`beam`, `slab`, `column`, `wall`, `punching`, `footing`, `stair`), sidebar placeholder, print calc sheet header.
+- `index.html` — Main shell, 8 module tabs (`beam`, `slab`, `column`, `circol`, `wall`, `punching`, `footing`, `stair`), sidebar placeholder, print calc sheet header.
 - `styles.css` — Engineering workbench stylesheet + `@media print` calculation sheet formatting.
 - `js/rebar.js` — Shared HK CoP 2013 stress block parameters (`getStressBlockParams`), Table 6.3 concrete shear stress (`calcConcreteShearVc`), `getMaxShearStress`, metric rebar areas, and economical bar suggesters.
 - `js/beamEngine.js` — Rectangular & Flanged (T/L) Beam flexure, shear, torsion (Cl. 6.3, Tables 6.17–6.18), deflection, crack control.
 - `js/slabEngine.js` — One-Way & Two-Way Solid Slab with Table 6.6 bending moment coefficients (9 cases).
 - `js/columnEngine.js` — Short/Slender Column, exact strain-compatibility `computeNMEnvelope` / `getMomentCapacityAtN`, Table 6.11 Biaxial $\beta$, axial-enhanced shear, HK Cl. 9.5 detailing.
+- `js/circularColumnEngine.js` — Circular RC Column (Cl. 6.2.1 & Cl. 9.5): exact analytical circular-segment strain-compatibility $N\text{–}M$ envelope, vectorial biaxial moment, circular shear ($b_{v,\text{eff}}=\pi D/4$, $d_{\text{eff}}=R+2r_s/\pi$, $\pi/4$ link factor), circular links / helical spiral, min 6 bars & circumferential clear spacing.
 - `js/wallEngine.js` — Braced/Unbraced Stocky/Slender Wall, exact distributed-bar in-plane & out-of-plane $N\text{–}M$, horizontal shear ($d_{eff}=0.8 L_w$), HK Cl. 9.6 detailing.
 - `js/punchingEngine.js` — Flat slab punching shear (Cl. 6.1.5): $u_0$, $u_1$ at $1.5d$, $\beta$, shear links up to $2v_c$, outer perimeters at $0.75d$.
 - `js/footingEngine.js` — Pad footing (Cl. 6.7): SLS bearing/uplift, ULS X/Y flexure, $1.0d$ one-way shear, face & $1.5d$ punching shear with soil deduction.
 - `js/stairEngine.js` — Longitudinal waist-slab staircase (Cl. 6.6): sloped dead load on plan, exact 3-segment beam moments, Cl. 6.6.2.1 `+15%` $L/d$ enhancement for flight $\ge 60\%$.
-- `js/rcSvg.js` — Parametric CAD SVG drawings for all 7 modules + live $N\text{–}M$ interaction envelope chart.
-- `js/exportExcel.js` — Zero-dependency native Excel (`.xlsx` OOXML) full-formula step-by-step calculation sheet exporter for all 7 modules (only blue input cells hold constants; live strain-compatibility N–M sheets for Column & Wall).
+- `js/rcSvg.js` — Parametric CAD SVG drawings for all 8 modules + live $N\text{–}M$ interaction envelope chart.
+- `js/exportExcel.js` — Zero-dependency native Excel (`.xlsx` OOXML) full-formula step-by-step calculation sheet exporter for all 8 modules (only blue input cells hold constants; live strain-compatibility N–M sheets for Rectangular Column, Circular Column & Wall).
 - `js/i18n.js` — Bilingual EN / 繁體中文 dictionary.
-- `js/app.js` — Interactive 7-module UI controller, 22 HK design presets, Excel export & Print Calc Sheet triggers.
-- `verify_concrete.mjs` — Automated verification suite (52 assertions).
+- `js/app.js` — Interactive 8-module UI controller, 25 HK design presets, Excel export & Print Calc Sheet triggers.
+- `verify_concrete.mjs` — Automated verification suite (380 assertions).
 
 ## 3. Critical HK CoP Concrete 2013 Invariants
 1. **Material Safety Factors**: $\gamma_m = 1.5$ (concrete flexure, $f_{cd} = 0.67 f_{cu} / 1.5$), $\gamma_m = 1.25$ (concrete shear), $\gamma_m = 1.15$ (steel, $f_{yd} = 0.87 f_y$).

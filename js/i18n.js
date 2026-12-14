@@ -8,6 +8,7 @@ export const I18N = {
     navBeam: 'Beam',
     navSlab: 'Slab',
     navColumn: 'Column',
+    navCirCol: 'Circular Col',
     navWall: 'Wall',
     navPunching: 'Punching Shear',
     navFooting: 'Pad Footing',
@@ -49,6 +50,9 @@ export const I18N = {
     colBracing: 'Bracing Condition (Cl. 6.2.1.1)',
     braced: 'Braced',
     unbraced: 'Unbraced',
+    cirLinkType: 'Transverse Steel Type',
+    cirLinks: 'Circular Closed Links',
+    cirHelix: 'Continuous Helical Spiral',
     // Wall
     wallBracing: 'Wall Bracing (Cl. 6.2.2)',
     // Titles
@@ -62,7 +66,8 @@ export const I18N = {
     codeBadge: '香港屋宇署 混凝土作業守則 2013',
     navBeam: '梁 (Beam)',
     navSlab: '樓板 (Slab)',
-    navColumn: '柱 (Column)',
+    navColumn: '矩形柱 (Column)',
+    navCirCol: '圓形柱 (Circular)',
     navWall: '剪力牆 (Wall)',
     navPunching: '沖切剪力',
     navFooting: '獨立基礎',
@@ -104,6 +109,9 @@ export const I18N = {
     colBracing: '側向支撐條件 (Cl. 6.2.1.1)',
     braced: '有側向支撐 (Braced)',
     unbraced: '無側向支撐 (Unbraced)',
+    cirLinkType: '橫向箍筋類型',
+    cirLinks: '圓形閉合箍筋 (Links)',
+    cirHelix: '連續螺旋箍筋 (Helix)',
     // Wall
     wallBracing: '牆體側向支撐 (Cl. 6.2.2)',
     // Titles

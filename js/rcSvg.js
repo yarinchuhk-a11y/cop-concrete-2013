@@ -570,3 +570,69 @@ export function renderStairSVG(inputs, res) {
     </svg>
   `;
 }
+
+// ==================== 9. CIRCULAR COLUMN CAD CROSS-SECTION ====================
+export function renderCircularColumnSVG(inputs, res) {
+  const W = 340, H = 265;
+  const g = res.geometry;
+  const R = g.R;
+  const rPx = 82;
+  const scale = rPx / Math.max(50, R);
+  const cx = 148, cy = 124;
+
+  const fill = res.summary.pass ? 'url(#concFill)' : 'url(#concFail)';
+  const cPx = Math.max(5, g.cover * scale);
+  const linkRPx = Math.max(12, rPx - cPx);
+  const pitchRPx = Math.max(8, g.rs * scale);
+  const rBar = Math.max(3, Math.min(5.5, (inputs.barDia / 2) * scale * 1.15));
+
+  const linkSvg = inputs.linkType === 'helix'
+    ? `
+      <circle cx="${cx}" cy="${cy}" r="${linkRPx.toFixed(1)}" fill="none" stroke="#1D4ED8" stroke-width="2.1"/>
+      <circle cx="${cx}" cy="${cy}" r="${(linkRPx - 2.6).toFixed(1)}" fill="none" stroke="#3B82F6" stroke-width="1.1" stroke-dasharray="4,2"/>
+    `
+    : `<circle cx="${cx}" cy="${cy}" r="${linkRPx.toFixed(1)}" fill="none" stroke="#1D4ED8" stroke-width="1.9"/>`;
+
+  const pitchSvg = `<circle cx="${cx}" cy="${cy}" r="${pitchRPx.toFixed(1)}" fill="none" stroke="#94A3B8" stroke-width="0.9" stroke-dasharray="3,3"/>`;
+
+  const barsSvg = res.rebar.bars.map(p => {
+    const bx = cx + (p.x - R) * scale;
+    const by = cy + (p.y - R) * scale;
+    return `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${rBar.toFixed(1)}" fill="#DC2626" stroke="#0F172A" stroke-width="0.9"/>`;
+  }).join('');
+
+  const axes = `
+    <line x1="${cx - rPx - 14}" y1="${cy}" x2="${cx + rPx + 14}" y2="${cy}" stroke="#64748B" stroke-dasharray="5,3" stroke-width="0.9"/>
+    <text x="${cx + rPx + 18}" y="${cy + 3}" font-size="9.5" font-weight="700" fill="#475569" font-family="ui-monospace, monospace">x</text>
+    <line x1="${cx}" y1="${cy - rPx - 12}" x2="${cx}" y2="${cy + rPx + 12}" stroke="#64748B" stroke-dasharray="5,3" stroke-width="0.9"/>
+    <text x="${cx + 4}" y="${cy - rPx - 8}" font-size="9.5" font-weight="700" fill="#475569" font-family="ui-monospace, monospace">y</text>
+  `;
+
+  const left = cx - rPx;
+  const right = cx + rPx;
+  const bot = cy + rPx;
+  const linkTag = inputs.linkType === 'helix' ? 'Helix' : 'Links';
+
+  const dims = `
+    ${dimArrow(left, bot + 22, right, bot + 22, `ØD = ${g.D} mm`, cx, bot + 36, 'middle')}
+    <text x="${right + 14}" y="${cy - 44}" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#B91C1C">${res.rebar.totalBars}T${inputs.barDia}</text>
+    <text x="${right + 14}" y="${cy - 30}" font-size="9" font-family="ui-monospace, monospace" fill="#334155">ρ = ${res.rebar.rhoPct}%</text>
+    <text x="${right + 14}" y="${cy - 16}" font-size="8.5" font-family="ui-monospace, monospace" fill="#64748B">rs = ${g.rs} mm</text>
+    <text x="${right + 14}" y="${cy + 28}" font-size="9" font-weight="700" font-family="ui-monospace, monospace" fill="#1D4ED8">${linkTag}</text>
+    <text x="${right + 14}" y="${cy + 42}" font-size="9" font-family="ui-monospace, monospace" fill="#1D4ED8">T${inputs.linkDia}@${inputs.linkSpacing}</text>
+    <text x="${right + 14}" y="${cy + 56}" font-size="8.5" font-family="ui-monospace, monospace" fill="#475569">c = ${g.cover} mm</text>
+  `;
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" class="cad-svg">
+      ${DIM_DEFS}
+      <rect width="${W}" height="${H}" fill="url(#draftGrid)" rx="6"/>
+      <circle cx="${cx}" cy="${cy}" r="${rPx}" fill="${fill}" stroke="#0F172A" stroke-width="1.6"/>
+      ${axes}
+      ${pitchSvg}
+      ${linkSvg}
+      ${barsSvg}
+      ${dims}
+    </svg>
+  `;
+}

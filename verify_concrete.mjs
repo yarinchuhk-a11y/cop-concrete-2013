@@ -3,12 +3,13 @@ import { getStressBlockParams, calcConcreteShearVc, getMaxShearStress } from './
 import { checkBeamCoP2013 } from './js/beamEngine.js';
 import { checkSlabCoP2013 } from './js/slabEngine.js';
 import { checkColumnCoP2013, getBiaxialBeta } from './js/columnEngine.js';
+import { checkCircularColumnCoP2013 } from './js/circularColumnEngine.js';
 import { checkWallCoP2013 } from './js/wallEngine.js';
 import { checkPunchingCoP2013 } from './js/punchingEngine.js';
 import { checkFootingCoP2013 } from './js/footingEngine.js';
 import { checkStairCoP2013 } from './js/stairEngine.js';
 import {
-  renderBeamSVG, renderSlabSVG, renderColumnSVG, renderWallSVG,
+  renderBeamSVG, renderSlabSVG, renderColumnSVG, renderCircularColumnSVG, renderWallSVG,
   renderNMChartSVG, renderPunchingSVG, renderFootingSVG, renderStairSVG
 } from './js/rcSvg.js';
 import { I18N } from './js/i18n.js';
@@ -102,6 +103,36 @@ const col5Pct = checkColumnCoP2013({ ...col1In, b: 450, h: 450, nX: 4, nY: 4, ba
 assert(col5Pct.rebar.rhoPct > 4.0 && col5Pct.rebar.rhoPct <= 6.0 && col5Pct.detailing.pass === true, `Cl. 9.5.1 allows column ρ = ${col5Pct.rebar.rhoPct}% (4%–6%)`);
 const colOver6 = checkColumnCoP2013({ ...col1In, b: 400, h: 400, nX: 4, nY: 4, barDia: 32 }); // 12*804.25/160000 = 6.03%
 assert(colOver6.rebar.rhoPct > 6.0 && colOver6.detailing.pass === false, `Cl. 9.5.1 rejects column ρ = ${colOver6.rebar.rhoPct}% (> 6.0%)`);
+
+// 5B. CIRCULAR RC COLUMN TESTS (Exact Circular Segment N-M, Vectorial Biaxial, Slender, Helical, Cl. 9.5)
+const cir1In = { fcu: 45, fy: 500, fyv: 500, cover: 40, D: 600, l0_m: 4.2, bracing: 'braced', betaX: 0.85, betaY: 0.85, N_kN: 3200, Mx_kNm: 160, My_kNm: 90, Vx_kN: 120, Vy_kN: 0, nBars: 10, barDia: 25, linkType: 'links', linkDia: 10, linkSpacing: 200 };
+const cir1 = checkCircularColumnCoP2013(cir1In);
+approx(cir1.geometry.Ac, 282743, 0.2, 'Circular Col Ac = pi*600^2/4');
+approx(cir1.geometry.rs, 237.5, 0.1, 'Circular Col pitch radius rs = 237.5 mm');
+approx(cir1.slenderness.Mdes_kNm, 183.6, 0.3, 'Circular Col resultant moment sqrt(160^2+90^2) = 183.6 kNm');
+approx(cir1.interaction.Nuz_kN, 7719.9, 0.3, 'Circular Col squash load Nuz = 7719.9 kN');
+approx(cir1.interaction.Ncap_kN, 6841.9, 0.3, 'Circular Col short axial cap Ncap = 6841.9 kN');
+approx(cir1.shear.bvEff, 471.2, 0.2, 'Circular Col effective shear width bv,eff = pi*D/4');
+approx(cir1.shear.dEff, 451.2, 0.2, 'Circular Col effective shear depth deff = R + 2*rs/pi');
+assert(cir1.slenderness.isSlender === false, 'Typical Ø600 circular column is short (le/D = 6.0)');
+assert(cir1.summary.pass === true, `Typical Ø600 circular column passes (UR=${cir1.summary.maxUR})`);
+assert(!renderCircularColumnSVG(cir1In, cir1).includes('NaN'), 'Circular Column CAD SVG valid');
+assert(!renderNMChartSVG(cir1.interaction.env, cir1.interaction.N_kN, cir1.interaction.Mdes_kNm, 'Resultant M', cir1.interaction.pass).includes('NaN'), 'Circular Column N-M Chart SVG valid');
+
+const cir2In = { fcu: 60, fy: 500, fyv: 500, cover: 40, D: 900, l0_m: 5.0, bracing: 'braced', betaX: 0.80, betaY: 0.80, N_kN: 11500, Mx_kNm: 650, My_kNm: 380, Vx_kN: 300, Vy_kN: 120, nBars: 16, barDia: 32, linkType: 'helix', linkDia: 12, linkSpacing: 150 };
+const cir2 = checkCircularColumnCoP2013(cir2In);
+approx(cir2.shear.Vres_kN, 323.1, 0.2, 'C60 Circular Pier resultant shear sqrt(300^2+120^2) = 323.1 kN');
+assert(cir2.summary.pass === true, `High-rise C60 helical Ø900 circular pier passes (UR=${cir2.summary.maxUR})`);
+assert(!renderCircularColumnSVG(cir2In, cir2).includes('NaN'), 'Helical Circular Column CAD SVG valid');
+
+const cirSlenderIn = { fcu: 45, fy: 500, fyv: 500, cover: 40, D: 500, l0_m: 6.2, bracing: 'unbraced', betaX: 1.2, betaY: 1.2, N_kN: 1200, Mx_kNm: 95, My_kNm: 55, Vx_kN: 65, Vy_kN: 25, nBars: 10, barDia: 25, linkType: 'helix', linkDia: 10, linkSpacing: 175 };
+const cirSlender = checkCircularColumnCoP2013(cirSlenderIn);
+assert(cirSlender.slenderness.isSlender === true && cirSlender.slenderness.MaddX_kNm > 0 && cirSlender.slenderness.MaddY_kNm > 0, `Unbraced slender circular column computes Madd (${cirSlender.slenderness.MaddX_kNm} kNm)`);
+
+const cirTooFewBars = checkCircularColumnCoP2013({ ...cir1In, nBars: 5 });
+assert(cirTooFewBars.detailing.pass === false, 'Cl. 9.5.1.1 rejects circular column with < 6 bars');
+const cirCongested = checkCircularColumnCoP2013({ ...cir1In, D: 350, nBars: 16, barDia: 25 });
+assert(cirCongested.detailing.pass === false, 'Cl. 8.2 rejects congested circular column clear spacing < 25 mm');
 
 // 6. RC WALL TESTS (Core Shear Wall & Slender Basement Wall)
 const wall1In = { fcu: 45, fy: 500, cover: 35, hw: 300, Lw: 3600, l0_m: 3.8, bracing: 'braced', beta: 0.75, N_kN: 5200, Min_kNm: 4800, Mout_kNm_m: 25, V_kN: 1450, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 175 };
@@ -204,6 +235,8 @@ verifyFormulaSheets(slab1, ['flexureX', 'flexureY', 'shear', 'deflection'], 'Sla
 verifyFormulaSheets(slabCant, ['flexureX', 'flexureY', 'shear', 'deflection'], 'SlabCant (One-way)');
 verifyFormulaSheets(col1, ['slenderness', 'biaxial', 'shear', 'detailing'], 'Col1 (Short)');
 verifyFormulaSheets(colSlender, ['slenderness', 'biaxial', 'shear', 'detailing'], 'ColSlender');
+verifyFormulaSheets(cir1, ['slenderness', 'interaction', 'shear', 'detailing'], 'CirCol1 (Short)');
+verifyFormulaSheets(cirSlender, ['slenderness', 'interaction', 'shear', 'detailing'], 'CirColSlender');
 verifyFormulaSheets(wall1, ['inPlane', 'outOfPlane', 'shear', 'detailing'], 'Wall1 (Core)');
 verifyFormulaSheets(wallSlender, ['inPlane', 'outOfPlane', 'shear', 'detailing'], 'WallSlender');
 verifyFormulaSheets(punch1, ['face', 'perimeter1'], 'Punch1 (No links)');
@@ -243,6 +276,8 @@ const excelModules = [
   ['beam', beam3In, beam3, 'zh', 100],
   ['slab', slab1In, slab1, 'en', 80],
   ['column', col1In, col1, 'en', 250],
+  ['circol', cir1In, cir1, 'en', 450],
+  ['circol', cir2In, cir2, 'zh', 650],
   ['wall', wall1In, wall1, 'zh', 400],
   ['punching', punch2In, punch2, 'en', 55],
   ['footing', ftgEccIn, ftgEcc, 'en', 95],
@@ -266,6 +301,7 @@ print(`\n=== CoP CONCRETE 2013 VERIFICATION COMPLETE: ${passed} passed, ${failed
 print(`Beam1:  UR=${beam1.summary.maxUR} (${beam1.summary.governingCheck})`);
 print(`Slab1:  UR=${slab1.summary.maxUR} (${slab1.summary.governingCheck})`);
 print(`Col1:   UR=${col1.summary.maxUR} (Meq=${col1.biaxial.Meq_kNm}/${col1.biaxial.Mcap_kNm} kNm)`);
+print(`Cir1:   UR=${cir1.summary.maxUR} (Mdes=${cir1.interaction.Mdes_kNm}/${cir1.interaction.Mcap_kNm} kNm)`);
 print(`Wall1:  UR=${wall1.summary.maxUR} (Min=${wall1.inPlane.Min_kNm}/${wall1.inPlane.McapIn_kNm} kNm)`);
 print(`Punch2: UR=${punch2.summary.maxUR} (v1=${punch2.perimeter1.v1}/${punch2.perimeter1.vc} MPa, ${punch2.perimeter1.totalReinforcedPerimeters} rings)`);
 print(`Ftg1:   UR=${ftg1.summary.maxUR} (qmax=${ftg1.bearing.qMax_sls}/${ftg1.bearing.qAllow_kPa} kPa, v1=${ftg1.punching.v1}/${ftg1.punching.vcPunch})`);

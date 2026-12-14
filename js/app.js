@@ -5,6 +5,7 @@ import { BAR_DIAS, CONCRETE_GRADES } from './rebar.js';
 import { checkBeamCoP2013 } from './beamEngine.js';
 import { checkSlabCoP2013, TABLE_6_6_CASES } from './slabEngine.js';
 import { checkColumnCoP2013 } from './columnEngine.js';
+import { checkCircularColumnCoP2013 } from './circularColumnEngine.js';
 import { checkWallCoP2013 } from './wallEngine.js';
 import { checkPunchingCoP2013 } from './punchingEngine.js';
 import { checkFootingCoP2013 } from './footingEngine.js';
@@ -13,6 +14,7 @@ import {
   renderBeamSVG,
   renderSlabSVG,
   renderColumnSVG,
+  renderCircularColumnSVG,
   renderWallSVG,
   renderNMChartSVG,
   renderPunchingSVG,
@@ -67,6 +69,20 @@ const PRESETS = {
     {
       labelEn: 'Slender Unbraced Column', labelZh: '無支撐細長柱',
       data: { ref: 'C3 — Atrium Slender Column', fcu: 45, fy: 500, fyv: 500, cover: 40, b: 450, h: 450, l0_m: 6.0, bracing: 'unbraced', betaX: 1.2, betaY: 1.2, N_kN: 1450, Mx_kNm: 120, My_kNm: 60, Vx_kN: 75, nX: 4, nY: 4, barDia: 25, linkDia: 10, linkSpacing: 175 }
+    }
+  ],
+  circol: [
+    {
+      labelEn: 'Typical Circular Column', labelZh: '標準圓形柱 (Ø600)',
+      data: { ref: 'CC1 — Typical Circular Column', fcu: 45, fy: 500, fyv: 500, cover: 40, D: 600, l0_m: 4.2, bracing: 'braced', betaX: 0.85, betaY: 0.85, N_kN: 3200, Mx_kNm: 160, My_kNm: 90, Vx_kN: 120, Vy_kN: 0, nBars: 10, barDia: 25, linkType: 'links', linkDia: 10, linkSpacing: 200 }
+    },
+    {
+      labelEn: 'High-Rise C60 Circular Pier', labelZh: '高層 C60 重型圓柱 (Ø900)',
+      data: { ref: 'CC2 — High-Rise Circular Pier', fcu: 60, fy: 500, fyv: 500, cover: 40, D: 900, l0_m: 5.0, bracing: 'braced', betaX: 0.80, betaY: 0.80, N_kN: 11500, Mx_kNm: 650, My_kNm: 380, Vx_kN: 300, Vy_kN: 120, nBars: 16, barDia: 32, linkType: 'helix', linkDia: 12, linkSpacing: 150 }
+    },
+    {
+      labelEn: 'Slender Unbraced Circular', labelZh: '無支撐細長圓柱 (Ø500)',
+      data: { ref: 'CC3 — Atrium Slender Circular Col', fcu: 45, fy: 500, fyv: 500, cover: 40, D: 500, l0_m: 6.2, bracing: 'unbraced', betaX: 1.2, betaY: 1.2, N_kN: 1200, Mx_kNm: 95, My_kNm: 55, Vx_kN: 65, Vy_kN: 25, nBars: 10, barDia: 25, linkType: 'helix', linkDia: 10, linkSpacing: 175 }
     }
   ],
   wall: [
@@ -137,6 +153,7 @@ const state = {
   beam: { ...PRESETS.beam[0].data },
   slab: { ...PRESETS.slab[0].data },
   column: { ...PRESETS.column[0].data },
+  circol: { ...PRESETS.circol[0].data },
   wall: { ...PRESETS.wall[0].data },
   punching: { ...PRESETS.punching[0].data },
   footing: { ...PRESETS.footing[0].data },
@@ -199,6 +216,7 @@ function init() {
     if (mod === 'beam') res = checkBeamCoP2013(d);
     else if (mod === 'slab') res = checkSlabCoP2013(d);
     else if (mod === 'column') res = checkColumnCoP2013(d);
+    else if (mod === 'circol') res = checkCircularColumnCoP2013(d);
     else if (mod === 'wall') res = checkWallCoP2013(d);
     else if (mod === 'punching') res = checkPunchingCoP2013(d);
     else if (mod === 'footing') res = checkFootingCoP2013(d);
@@ -212,8 +230,8 @@ function init() {
     if (validateModuleInputs(mod, d).length > 0) return;
     const isZh = state.lang === 'zh';
     const modNames = isZh
-      ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯' }
-      : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase' };
+      ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土矩形柱', circol: '鋼筋混凝土圓形柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯' }
+      : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', circol: 'RC Circular Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase' };
     exportActiveCalcToPdf({
       lang: state.lang,
       filePrefix: 'CoP_Concrete_2013',
@@ -448,6 +466,72 @@ function renderSidebar() {
         <div class="grid-2">
           <div class="field"><label>${L('Link Ø', '箍筋直徑')}</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
           <div class="field"><label>${L('Link Spacing (mm)', '箍筋間距 (mm)')}</label><input type="number" data-k="linkSpacing" value="${nv(d.linkSpacing)}" step="25" min="75"/></div>
+        </div>
+      </div>
+    `;
+  } else if (mod === 'circol') {
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>${L('fy (MPa)', '主筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('fyv (MPa)', '箍筋 fyv (MPa)')}</label><input type="number" data-k="fyv" value="${nv(d.fyv)}" step="10"/></div>
+          <div class="field"><label>${L('Cover (mm)', '保護層 (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secGeometry')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Diameter D (mm)', '柱直徑 D (mm)')}</label><input type="number" data-k="D" value="${nv(d.D)}" step="50"/></div>
+          <div class="field"><label>${L('Height l0 (m)', '淨高 l0 (m)')}</label><input type="number" data-k="l0_m" value="${nv(d.l0_m)}" step="0.2"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label>${L('Bracing', '支撐條件')}</label>
+            <select data-k="bracing">
+              <option value="braced" ${d.bracing === 'braced' ? 'selected' : ''}>${t('braced')}</option>
+              <option value="unbraced" ${d.bracing === 'unbraced' ? 'selected' : ''}>${t('unbraced')}</option>
+            </select>
+          </div>
+          <div class="field"><label>${L('βx Factor', '係數 βx')}</label><input type="number" data-k="betaX" value="${nv(d.betaX)}" step="0.05"/></div>
+          <div class="field"><label>${L('βy Factor', '係數 βy')}</label><input type="number" data-k="betaY" value="${nv(d.betaY)}" step="0.05"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secLoads')}</div>
+        <div class="field"><label>${L('Axial Load N (kN)', '軸力 N (kN)')}</label><input type="number" data-k="N_kN" value="${nv(d.N_kN)}" step="100"/></div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Moment Mx (kNm)', '彎矩 Mx (kNm)')}</label><input type="number" data-k="Mx_kNm" value="${nv(d.Mx_kNm)}" step="10"/></div>
+          <div class="field"><label>${L('Moment My (kNm)', '彎矩 My (kNm)')}</label><input type="number" data-k="My_kNm" value="${nv(d.My_kNm)}" step="10"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Shear Vx (kN)', '剪力 Vx (kN)')}</label><input type="number" data-k="Vx_kN" value="${nv(d.Vx_kN)}" step="10"/></div>
+          <div class="field"><label>${L('Shear Vy (kN)', '剪力 Vy (kN)')}</label><input type="number" data-k="Vy_kN" value="${nv(d.Vy_kN)}" step="10"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secRebar')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Total Bars (n ≥ 6)', '縱筋總數 (n ≥ 6)')}</label><input type="number" data-k="nBars" value="${nv(d.nBars)}" min="4" max="32" step="1"/></div>
+          <div class="field"><label>${L('Main Ø', '主筋直徑')}</label><select data-k="barDia">${selectOptions([12,16,20,25,32,40], d.barDia, 'T')}</select></div>
+        </div>
+        <div class="field">
+          <label>${t('cirLinkType')}</label>
+          <select data-k="linkType">
+            <option value="links" ${d.linkType === 'links' ? 'selected' : ''}>${t('cirLinks')}</option>
+            <option value="helix" ${d.linkType === 'helix' ? 'selected' : ''}>${t('cirHelix')}</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Link / Helix Ø', '箍筋／螺旋直徑')}</label><select data-k="linkDia">${selectOptions([8,10,12,16], d.linkDia, 'T')}</select></div>
+          <div class="field"><label>${L('Spacing / Pitch (mm)', '間距／螺距 (mm)')}</label><input type="number" data-k="linkSpacing" value="${nv(d.linkSpacing)}" step="25" min="50"/></div>
         </div>
       </div>
     `;
@@ -786,6 +870,16 @@ function validateModuleInputs(mod, d) {
     reqPos('betaX', 'βx'); reqPos('betaY', 'βy');
     reqFin('N_kN', 'N'); reqFin('Mx_kNm', 'Mx'); reqFin('My_kNm', 'My'); reqFin('Vx_kN', 'Vx');
     reqPos('nX', 'nX'); reqPos('nY', 'nY'); reqPos('linkSpacing', L('Link Spacing', '箍筋間距'));
+  } else if (mod === 'circol') {
+    reqPos('fy', 'fy'); reqPos('fyv', 'fyv'); reqNonNeg('cover', L('Cover', '保護層'));
+    reqPos('D', 'D'); reqPos('l0_m', 'l0');
+    reqPos('betaX', 'βx'); reqPos('betaY', 'βy');
+    reqFin('N_kN', 'N'); reqFin('Mx_kNm', 'Mx'); reqFin('My_kNm', 'My');
+    reqFin('Vx_kN', 'Vx'); reqFin('Vy_kN', 'Vy');
+    reqPos('nBars', L('Total Bars n', '縱筋數 n')); reqPos('linkSpacing', L('Link Spacing', '箍筋間距'));
+    if (Number.isFinite(d.D) && Number.isFinite(d.cover) && d.D / 2 - d.cover - d.linkDia - d.barDia / 2 <= 20) {
+      errs.push(L('Pitch circle radius rs must be > 20 mm (increase D)', '鋼筋節圓半徑 rs 必須大於 20 mm（請增大柱直徑 D）'));
+    }
   } else if (mod === 'wall') {
     reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層'));
     reqPos('hw', 'hw'); reqPos('Lw', 'Lw'); reqPos('l0_m', 'l0'); reqPos('beta', 'β');
@@ -856,6 +950,7 @@ function recalculateAndRender() {
   if (mod === 'beam') renderBeamResults(d, checkBeamCoP2013(d));
   else if (mod === 'slab') renderSlabResults(d, checkSlabCoP2013(d));
   else if (mod === 'column') renderColumnResults(d, checkColumnCoP2013(d));
+  else if (mod === 'circol') renderCircularColumnResults(d, checkCircularColumnCoP2013(d));
   else if (mod === 'wall') renderWallResults(d, checkWallCoP2013(d));
   else if (mod === 'punching') renderPunchingResults(d, checkPunchingCoP2013(d));
   else if (mod === 'footing') renderFootingResults(d, checkFootingCoP2013(d));
@@ -1150,6 +1245,79 @@ function renderColumnResults(d, res) {
       </table>
       ${formulaBlockHtml(fs.detailing)}
       ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>` : `<div class="calc-note">Satisfies HK BD CoP Concrete 2013 Clause 9.5 column detailing requirements.</div>`}
+    </div>
+  `;
+}
+
+// -------------------- CIRCULAR COLUMN VIEW (DETAILED HKBD CALCULATION SHEET) --------------------
+function renderCircularColumnResults(d, res) {
+  const g = res.geometry, rb = res.rebar, sl = res.slenderness, nm = res.interaction, sh = res.shear, dt = res.detailing, fs = res.formulaSheets;
+  const linkLabel = d.linkType === 'helix' ? 'Helical Spiral' : 'Circular Links';
+  renderBanner(
+    `${d.ref} — Ø${g.D}mm C${d.fcu} (${sl.isSlender ? 'Slender' : 'Short'} ${g.bracing})`,
+    res,
+    [['Main Steel', `${rb.totalBars}T${d.barDia} (${rb.rhoPct}%)`], ['Ncap (Short)', `${Math.round(nm.Ncap_kN)} kN`], ['Resultant Mdes', `${nm.Mdes_kNm} kNm`]]
+  );
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('cadTitle')}</h2><span class="clause-tag">Ø${g.D} · ${rb.totalBars}T${d.barDia} (ρ=${rb.rhoPct}%)</span></div>
+      ${renderCircularColumnSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('nmChartTitle')}</h2><span class="clause-tag">Circular Segment (Axisymmetric)</span></div>
+      ${renderNMChartSVG(nm.env, nm.N_kN, nm.Mdes_kNm, 'Resultant M', nm.pass)}
+      <div class="print-only-block" style="margin-top:8px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Geometry</strong></td><td>C${d.fcu}, fy=${d.fy}, fyv=${d.fyv}, c=${d.cover}mm; ØD=${g.D}mm (Ac=${g.Ac}mm², rs=${g.rs}mm), l0=${g.l0_m}m (${g.bracing}, βx=${g.betaX}, βy=${g.betaY})</td></tr>
+          <tr><td><strong>Factored Actions (ULS)</strong></td><td>N = ${d.N_kN} kN, Mx = ${d.Mx_kNm} kNm, My = ${d.My_kNm} kNm, Vx = ${d.Vx_kN} kN, Vy = ${d.Vy_kN} kN</td></tr>
+          <tr><td><strong>Provided Reinforcement</strong></td><td>${rb.totalBars}T${d.barDia} (${rb.Asc} mm², ρ=${rb.rhoPct}%), ${linkLabel}: T${d.linkDia}@${d.linkSpacing} mm (ρ_vol=${rb.rhoVolPct}%)</td></tr>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card full-span">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Slenderness Classification &amp; Resultant Design Moment</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.1.1, Cl. 6.2.1.2 &amp; Cl. 6.2.1.3</div></div><span class="badge ${sl.isSlender ? 'badge-warn' : 'badge-info'}">${sl.isSlender ? 'SLENDER' : 'SHORT'}</span></div>
+      <table class="calc-table">
+        <tr><td>Slenderness lex/D &amp; ley/D (Short Limit ≤ ${sl.shortLimit})</td><td>${sl.slendX} &amp; ${sl.slendY} (K = ${sl.K})</td></tr>
+        <tr><td>Orthogonal Moments Mtot,x / Mtot,y (incl. Madd = ${sl.MaddX_kNm} / ${sl.MaddY_kNm})</td><td>${sl.MtotX} / ${sl.MtotY} kNm</td></tr>
+        <tr><td>Resultant Vector Moment Mvec vs Mmin → Design Moment Mdes</td><td>${sl.Mvec_kNm} vs ${sl.Mmin_kNm} → <strong>${sl.Mdes_kNm} kNm</strong></td></tr>
+      </table>
+      ${formulaBlockHtml(fs.slenderness)}
+    </div>
+
+    <div class="check-card full-span ${nm.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. Exact Circular-Segment Strain-Compatibility N–M Check</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.4 (Fig. 6.1) &amp; Cl. 6.2.1.4</div></div>${badgeHtml(nm.pass)}</div>
+      ${urBarHtml(nm.ur)}
+      <table class="calc-table">
+        <tr><td>Applied Axial N vs Short Cap Ncap (Squash Nuz = ${nm.Nuz_kN} kN)</td><td>${nm.N_kN} / ${nm.Ncap_kN} kN (Nbal = ${nm.Nbal_kN} kN)</td></tr>
+        <tr><td>Resultant Design Moment Mdes vs Capacity Mcap(N)</td><td>${nm.Mdes_kNm} / <strong>${nm.Mcap_kNm} kNm</strong> (Mmax = ${nm.Mmax_kNm} kNm)</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.interaction)}
+    </div>
+
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. Circular Column Shear Check (Axial-Compression Enhanced)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.2.1.5 &amp; Table 6.3 (bv,eff = πD/4, deff = R + 2rs/π)</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Resultant Shear Vres &amp; Effective Shear Section (bv,eff × deff)</td><td>${sh.Vres_kN} kN on ${sh.bvEff} × ${sh.dEff} mm</td></tr>
+        <tr><td>Shear Stress v vs Enhanced vc' (vmax = ${sh.vMax})</td><td>${sh.v} vs <strong>${sh.vcPrime} N/mm²</strong> (base vc=${sh.vcBase})</td></tr>
+        <tr><td>${linkLabel} (Asv/sv) Required / Effective Provided (π/2·Alink/sv)</td><td>${sh.AsvSvReq} / <strong>${sh.AsvSvProv} mm²/mm</strong></td></tr>
+      </table>
+      ${formulaBlockHtml(fs.shear)}
+    </div>
+
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. HK CoP Concrete 2013 Circular Column Detailing</h3><div class="check-clause">Clause 9.5 &amp; Clause 8.2 (Min 6 Bars, 0.8%–6.0%, Congestion &amp; Confinement)</div></div>${badgeHtml(dt.pass)}</div>
+      <table class="calc-table">
+        <tr><td>Longitudinal Bars &amp; Steel Ratio ρ (n ≥ 6, 0.8% – 6.0%)</td><td><strong>${rb.totalBars}T${d.barDia} (${rb.rhoPct}%)</strong> (Asc = ${rb.Asc} mm²)</td></tr>
+        <tr><td>Circumferential Clear Bar Spacing vs Min Limit</td><td>${dt.clearBarSpacing} mm (c/c = ${rb.chordSpacing} mm, min ≥ ${dt.minClearSpacing} mm)</td></tr>
+        <tr><td>${linkLabel} Ø &amp; Spacing/Pitch vs Limits (Confinement ρ_vol)</td><td>T${d.linkDia}@${d.linkSpacing} mm (≥T${dt.minLinkDia}, ≤${dt.maxLinkSp} mm, ρ_vol=${rb.rhoVolPct}%)</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.detailing)}
+      ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>` : `<div class="calc-note">Satisfies HK BD CoP Concrete 2013 Clause 9.5 circular column detailing &amp; bar spacing requirements.</div>`}
     </div>
   `;
 }

@@ -982,6 +982,215 @@ function buildColumnWorkbook(d, res, lang, S) {
   return { sheetNames, sheetsXml: [sb.toXml('portrait', true), nmSheet.xml] };
 }
 
+// ==================== LIVE CIRCULAR-SEGMENT N-M ENVELOPE SHEET (CIRCULAR COLUMN) ====================
+function buildCircularNMEnvelopeSheet(sheet1Name, cfg, lang, S) {
+  const isZh = lang === 'zh';
+  const L = (en, zh) => (isZh ? zh : en);
+  const sh1 = `'${sheet1Name.replace(/'/g, "''")}'`;
+  const xRatios = [0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.82, 0.90, 1.00, 1.15, 1.35, 1.65, 2.20];
+  const nB = cfg.bars.length;
+  const maxCols = 8 + nB * 2;
+  const widths = [10, 12, 12, 11, 11, 10, 12, 12];
+  while (widths.length < maxCols) widths.push(11);
+
+  const sb = new SheetBuilder(widths);
+  sb.addMergedBanner(L('LIVE CIRCULAR-SEGMENT STRAIN-COMPATIBILITY N–M ENVELOPE (100% EXCEL FORMULAS)', '精確圓缺應變協調 N–M 相關曲線計算表（100% Excel 實時公式）'), S.TITLE, maxCols, 24);
+  sb.addBlankRow(6);
+  sb.addMergedBanner(cfg.title, S.SEC_HDR, maxCols, 21);
+
+  const rDist = sb.nextRowNum();
+  const distCells = [
+    { v: L('Bar d_i (mm)', '鋼筋距離 d_i'), s: S.LABEL },
+    { v: 'D (mm)', s: S.LABEL }, { f: `${sh1}!${cfg.dRef}`, v: cfg.D, s: S.NUM1 },
+    { v: 'R (mm)', s: S.LABEL }, { f: `C${rDist}/2`, v: cfg.D / 2, s: S.NUM1 },
+    { v: 'rs (mm)', s: S.LABEL }, { f: `${sh1}!${cfg.rsRef}`, v: cfg.rs, s: S.NUM1 },
+    { v: 'd_i →', s: S.LABEL }
+  ];
+  for (let i = 0; i < nB; i++) {
+    distCells.push({
+      f: `E${rDist}-G${rDist}*COS(2*PI()*${i + 0.5}/${nB})`,
+      v: +cfg.bars[i].dist.toFixed(1),
+      s: S.NUM1
+    });
+  }
+  sb.addRow(distCells, 20);
+
+  const rArea = sb.nextRowNum();
+  const fStartCol = colLetter(9);
+  const fEndCol = colLetter(8 + nB);
+  const mStartCol = colLetter(9 + nB);
+  const mEndCol = colLetter(8 + 2 * nB);
+  const areaCells = [
+    { v: L('Bar A_i (mm²)', '單根面積 A_i'), s: S.LABEL },
+    { v: 'Ac (mm²)', s: S.LABEL }, { f: `PI()*C${rDist}^2/4`, v: Math.round(Math.PI * cfg.D * cfg.D / 4), s: S.NUM0 },
+    { v: 'Asc (mm²)', s: S.LABEL }, { f: `SUM(${fStartCol}${rArea}:${fEndCol}${rArea})`, v: cfg.Asc, s: S.NUM1 },
+    { v: 'n bars', s: S.LABEL }, { v: nB, s: S.NUM0 },
+    { v: 'A_i →', s: S.LABEL }
+  ];
+  for (let i = 0; i < nB; i++) {
+    areaCells.push({
+      f: `${sh1}!${cfg.aBarRef}`,
+      v: +cfg.bars[i].area.toFixed(1),
+      s: S.NUM1
+    });
+  }
+  sb.addRow(areaCells, 20);
+
+  const hdrs = [
+    { v: 'x / D', s: S.TBL_HDR_C },
+    { v: 'N (kN)', s: S.TBL_HDR_R },
+    { v: 'M (kNm)', s: S.TBL_HDR_R },
+    { v: 'x (mm)', s: S.TBL_HDR_R },
+    { v: 's (mm)', s: S.TBL_HDR_R },
+    { v: 'φ (rad)', s: S.TBL_HDR_R },
+    { v: 'Fc (kN)', s: S.TBL_HDR_R },
+    { v: 'Mc (kNm)', s: S.TBL_HDR_R }
+  ];
+  for (let i = 0; i < nB; i++) hdrs.push({ v: `F_s${i + 1} (N)`, s: S.TBL_HDR_R });
+  for (let i = 0; i < nB; i++) hdrs.push({ v: `M_s${i + 1} (Nmm)`, s: S.TBL_HDR_R });
+  sb.addRow(hdrs, 21);
+
+  const firstDataRow = sb.nextRowNum();
+  const fcdR = `${sh1}!${cfg.fcdRef}`;
+  const lamR = `${sh1}!${cfg.lamRef}`;
+  const ecuR = `${sh1}!${cfg.ecuRef}`;
+  const fydR = `${sh1}!${cfg.fydRef}`;
+
+  // Row 1: Pure Tension anchor
+  sb.addRow([
+    { v: 'Tension', s: S.TEXT_C },
+    { f: `-(${fydR}*E${rArea})/1000`, v: cfg.env.points[0].N, s: S.NUM1 },
+    { f: `0*E${rArea}`, v: 0, s: S.NUM1 },
+    { f: `0*C${rDist}`, v: 0, s: S.NUM1 },
+    { f: `0*C${rDist}`, v: 0, s: S.NUM1 },
+    { f: `0*C${rDist}`, v: 0, s: S.NUM2 },
+    { f: `0*C${rDist}`, v: 0, s: S.NUM1 },
+    { f: `0*C${rDist}`, v: 0, s: S.NUM1 }
+  ], 19);
+
+  // Rows 2..24: 23 neutral axis depths using exact circular segment formulas
+  for (let k = 0; k < xRatios.length; k++) {
+    const ratio = xRatios[k];
+    const r = sb.nextRowNum();
+    const rowCells = [
+      { v: ratio, s: S.INP_2 },
+      { f: `G${r}+SUM(${fStartCol}${r}:${fEndCol}${r})/1000`, v: 0, s: S.NUM1_BOLD },
+      { f: `MAX(0,H${r}+SUM(${mStartCol}${r}:${mEndCol}${r})/1000000)`, v: 0, s: S.NUM1_BOLD },
+      { f: `A${r}*C${rDist}`, v: ratio * cfg.D, s: S.NUM1 },
+      { f: `MIN(C${rDist},${lamR}*D${r})`, v: 0, s: S.NUM1 },
+      { f: `ACOS(MAX(-1,MIN(1,1-E${r}/E${rDist})))`, v: 0, s: S.NUM3 },
+      { f: `(${fcdR}*E${rDist}^2*(F${r}-SIN(F${r})*COS(F${r})))/1000`, v: 0, s: S.NUM1 },
+      { f: `((2/3)*${fcdR}*E${rDist}^3*SIN(F${r})^3)/1000000`, v: 0, s: S.NUM1 }
+    ];
+    for (let i = 0; i < nB; i++) {
+      const dc = `${colLetter(9 + i)}${rDist}`;
+      const ac = `${colLetter(9 + i)}${rArea}`;
+      rowCells.push({
+        f: `${ac}*(MAX(-${fydR},MIN(${fydR},${ecuR}*((D${r}-${dc})/D${r})*200000))-IF(${dc}<=E${r},${fcdR},0))`,
+        v: 0, s: S.NUM0
+      });
+    }
+    for (let i = 0; i < nB; i++) {
+      const fc = `${colLetter(9 + i)}${r}`;
+      const dc = `${colLetter(9 + i)}${rDist}`;
+      rowCells.push({ f: `${fc}*(E${rDist}-${dc})`, v: 0, s: S.NUM0 });
+    }
+    sb.addRow(rowCells, 19);
+  }
+
+  // Row 25: Squash Load anchor
+  sb.addRow([
+    { v: 'Squash', s: S.TEXT_C },
+    { f: `(${fcdR}*(C${rArea}-E${rArea})+${fydR}*E${rArea})/1000`, v: cfg.env.Nuz_kN, s: S.NUM1_BOLD },
+    { f: `0*E${rArea}`, v: 0, s: S.NUM1 },
+    { f: `C${rDist}*3`, v: cfg.D * 3, s: S.NUM1 },
+    { f: `C${rDist}`, v: cfg.D, s: S.NUM1 },
+    { f: `PI()`, v: 3.142, s: S.NUM3 },
+    { f: `(${fcdR}*(C${rArea}-E${rArea}))/1000`, v: 0, s: S.NUM1 },
+    { f: `0*C${rDist}`, v: 0, s: S.NUM1 }
+  ], 19);
+
+  const lastDataRow = sb.nextRowNum() - 1;
+  return { xml: sb.toXml('landscape', false), range: { firstDataRow, lastDataRow } };
+}
+
+// ==================== MODULE 3B: CIRCULAR RC COLUMN (WITH LIVE CIRCULAR N-M SHEET) ====================
+function buildCircularColumnWorkbook(d, res, lang, S) {
+  const sheetNames = lang === 'zh' ? ['圓形柱設計計算書', '圓柱 N-M 相關曲線'] : ['Circular Col Calc', 'Circular N-M'];
+  const ctx = createSheetContext(lang, S, 'RC CIRCULAR COLUMN (Cl. 6.2.1 & Cl. 9.5)', '鋼筋混凝土圓形柱 (Cl. 6.2.1 & Cl. 9.5)', d.ref);
+  const { sb, L, passWord, failWord, addStep, addSectionHeader, addStressBlockSteps, addVcSteps, finalizeSummary } = ctx;
+  const g = res.geometry, rb = res.rebar, sl = res.slenderness, nm = res.interaction, sh = res.shear, dt = res.detailing;
+  const linkLabel = d.linkType === 'helix' ? L('Helical Spiral', '螺旋箍筋') : L('Circular Links', '圓形箍筋');
+
+  addSectionHeader('SECTION A. DESIGN INPUTS (BLUE CELLS = EDITABLE INPUTS)', 'A. 設計輸入參數 (藍色底格為可編輯輸入)');
+  const rFcu = addStep(L('Concrete Cube Strength', '混凝土立方體強度'), 'f_cu', 'Concrete grade', { v: d.fcu, s: S.INP_0 }, 'N/mm²');
+  const rFy = addStep(L('Main Bar Yield Strength', '縱向主筋屈服強度'), 'f_y', 'f_yd = 0.87 × f_y', { v: d.fy, s: S.INP_0 }, 'N/mm²', { f: `0.87*D${sb.nextRowNum()}`, v: 0.87 * d.fy, s: S.NUM1 }, { v: 'f_yd', s: S.TEXT_C });
+  const rFyv = addStep(L('Link / Helix Yield Strength', '箍筋／螺旋屈服強度'), 'f_yv', 'f_yvd = 0.87 × f_yv', { v: d.fyv, s: S.INP_0 }, 'N/mm²', { f: `0.87*D${sb.nextRowNum()}`, v: 0.87 * d.fyv, s: S.NUM1 }, { v: 'f_yvd', s: S.TEXT_C });
+  const rCov = addStep(L('Nominal Cover', '保護層厚度'), 'c', 'Cover to links/helix', { v: d.cover, s: S.INP_0 }, 'mm');
+  const rD = addStep(L('Circular Column Diameter D', '圓柱直徑 D'), 'D', 'Ac = π·D² / 4', { v: d.D, s: S.INP_0 }, 'mm', { f: `PI()*D${sb.nextRowNum()}^2/4`, v: g.Ac, s: S.NUM0 }, { v: 'Ac (mm²)', s: S.TEXT_C });
+  const rL0 = addStep(L('Clear Height l₀', '柱淨高 l₀'), 'l₀', 'l₀_mm = l₀ × 1000', { v: d.l0_m, s: S.INP_2 }, 'm', { f: `D${sb.nextRowNum()}*1000`, v: d.l0_m * 1000, s: S.NUM0 }, { v: 'mm', s: S.TEXT_C });
+  const rBetaX = addStep(L('Effective Height Factors βx / βy', '有效高度係數 βx / βy'), 'β_x', `Bracing: ${d.bracing} (short limit = ${sl.shortLimit})`, { v: d.betaX, s: S.INP_2 }, '—', { v: d.betaY, s: S.INP_2 }, { v: 'β_y (Input)', s: S.TEXT_C });
+  const rShortLim = addStep(L('Short Column Slenderness Limit', '短柱長細比限值'), 'λ_lim', '15 (Braced) / 10 (Unbraced)', { v: sl.shortLimit, s: S.INP_0 }, '—');
+  const rN = addStep(L('Factored Axial Load N', '設計軸力 N'), 'N', 'Ultimate axial compression', { v: d.N_kN, s: S.INP_1 }, 'kN');
+  const rMx = addStep(L('Factored Moments Mx / My', '設計雙向彎矩 Mx / My'), 'M_x', 'Orthogonal factored moments', { v: d.Mx_kNm, s: S.INP_1 }, 'kNm', { v: d.My_kNm, s: S.INP_1 }, { v: 'My (Input)', s: S.TEXT_C });
+  const rVx = addStep(L('Factored Shears Vx / Vy', '設計雙向剪力 Vx / Vy'), 'V_x', 'V_res = √(Vx² + Vy²)', { v: d.Vx_kN, s: S.INP_1 }, 'kN', { v: d.Vy_kN, s: S.INP_1 }, { v: 'Vy (Input)', s: S.TEXT_C });
+  const rNBars = addStep(L('Total Longitudinal Bars n (min 6)', '縱向主筋總數 n (≥6)'), 'n', 'Uniform circular ring', { v: d.nBars, s: S.INP_0 }, 'nos');
+  const rBarDia = addStep(L('Main Bar Diameter', '縱向主筋直徑'), 'Ø_bar', 'A_bar = π·Ø²/4', { v: d.barDia, s: S.INP_0 }, 'mm', { f: `PI()*D${sb.nextRowNum()}^2/4`, v: Math.PI * d.barDia * d.barDia / 4, s: S.NUM1 }, { v: 'A_bar (mm²)', s: S.TEXT_C });
+  const rLinkDia = addStep(`${linkLabel} Ø & Spacing/Pitch`, `${linkLabel}直徑與間距`, 'Ø_link', linkLabel, { v: d.linkDia, s: S.INP_0 }, 'mm', { v: d.linkSpacing, s: S.INP_0 }, { v: 's_v (Input)', s: S.TEXT_C });
+
+  sb.addBlankRow(8);
+  addSectionHeader('SECTION B. STEP-BY-STEP CALCULATIONS (100% LIVE EXCEL FORMULAS)', 'B. 逐條詳細規範計算步驟 (100% Excel 實時公式)');
+
+  const { rFcd, rLam, rKp } = addStressBlockSteps(rFcu, d.fcu);
+  const rTotBars = addStep(L('Total Steel Area Asc & Ratio ρ', '縱筋總面積 Asc 與配筋率 ρ'), 'A_sc', '= n × A_bar ; ρ = 100·Asc / Ac', { f: `D${rNBars}*F${rBarDia}`, v: rb.Asc, s: S.NUM0_BOLD }, 'mm²', { f: `(100*D${sb.nextRowNum()})/F${rD}`, v: rb.rhoPct, s: S.NUM2_BOLD }, { v: 'ρ (%)', s: S.TEXT_C });
+  const rRs = addStep(L('Pitch Circle Radius rs & Core D_core', '鋼筋節圓半徑 rs 與核心直徑'), 'r_s', '= D/2 − c − Ø_link − Ø_bar/2 ; D_core = D − 2c − Ø_link', { f: `MAX(10,D${rD}/2-D${rCov}-D${rLinkDia}-D${rBarDia}/2)`, v: g.rs, s: S.NUM1 }, 'mm', { f: `MAX(10,D${rD}-2*D${rCov}-D${rLinkDia})`, v: g.Dcore, s: S.NUM1 }, { v: 'D_core (mm)', s: S.TEXT_C });
+
+  // 1. AXIAL CAPS & LIVE CIRCULAR N-M ENVELOPE
+  sb.addMergedBanner(`1. ${L('SQUASH LOAD & LIVE CIRCULAR-SEGMENT N–M INTERACTION', '軸壓承載力與精確圓缺 N–M 曲線')} — Cl. 6.2.1.2 & Cl. 6.2.1.4`, S.CHK_HDR, 7, 20);
+  const rNuz = addStep(L('Squash Load Nuz & Short Axial Cap', '極限軸壓 Nuz 與短柱軸壓上限'), 'N_uz', '= [fcd·(Ac−Asc) + fyd·Asc]/1000 ; N_cap = [0.4fcu(Ac−Asc)+0.75fyAsc]/1000', { f: `(D${rFcd}*(F${rD}-D${rTotBars})+F${rFy}*D${rTotBars})/1000`, v: nm.Nuz_kN, s: S.NUM1_BOLD }, 'kN', { f: `(0.4*D${rFcu}*(F${rD}-D${rTotBars})+0.75*D${rFy}*D${rTotBars})/1000`, v: nm.Ncap_kN, s: S.NUM1_BOLD }, { v: 'N_cap (kN)', s: S.TEXT_C });
+
+  const nmSheet = buildCircularNMEnvelopeSheet(sheetNames[0], {
+    title: L(`Ø${d.D} Circular Section (${rb.totalBars}T${d.barDia}) — 25-Point Circular-Segment N–M Envelope`, `Ø${d.D} 圓形截面 (${rb.totalBars}T${d.barDia}) — 25 點精確圓缺應變協調 N–M 曲線`),
+    dRef: `D${rD}`, rsRef: `D${rRs}`, aBarRef: `F${rBarDia}`,
+    fcdRef: `D${rFcd}`, lamRef: `D${rLam}`, ecuRef: `F${rKp}`, fydRef: `F${rFy}`,
+    D: d.D, rs: g.rs, Asc: rb.Asc, bars: rb.bars, env: nm.env
+  }, lang, S);
+
+  const { rNbal, rMcap } = addNMInterpSteps(ctx, L('Circular', '圓形截面'), sheetNames[1], nmSheet.range, `D${rN}`, d.N_kN, nm.Mcap_kNm, nm.Nbal_kN, S);
+
+  // 2. SLENDERNESS & RESULTANT VECTOR MOMENT
+  sb.addMergedBanner(`2. ${L('SLENDERNESS & RESULTANT DESIGN MOMENT', '長細比與雙向合成設計彎矩')} — Cl. 6.2.1.1 & Cl. 6.2.1.3`, S.CHK_HDR, 7, 20);
+  const rLex = addStep(L('Effective Heights l_ex & l_ey', '有效計算高度 l_ex 與 l_ey'), 'l_ex', '= β_x · l₀_mm ; l_ey = β_y · l₀_mm', { f: `D${rBetaX}*F${rL0}`, v: sl.lex_mm, s: S.NUM0 }, 'mm', { f: `F${rBetaX}*F${rL0}`, v: sl.ley_mm, s: S.NUM0 }, { v: 'l_ey (mm)', s: S.TEXT_C });
+  const rSlend = addStep(L('Slenderness Ratios l_ex/D & l_ey/D', '長細比 l_ex/D 與 l_ey/D'), 'λ_x', 'Short if ≤ λ_lim (15 braced / 10 unbraced)', { f: `D${rLex}/D${rD}`, v: sl.slendX, s: S.NUM1_BOLD }, '—', { f: `F${rLex}/D${rD}`, v: sl.slendY, s: S.NUM1_BOLD }, { f: `IF(MAX(D${sb.nextRowNum()},F${sb.nextRowNum()})>D${rShortLim},"SLENDER","SHORT")`, t: 'str', v: sl.isSlender ? 'SLENDER' : 'SHORT', s: sl.isSlender ? S.BADGE_WARN : S.BADGE_PASS });
+  const rKred = addStep(L('Slender Reduction Factor K (Eq. 6.45)', '細長折減係數 K'), 'K', '= MIN(1, MAX(0.1, (N_uz − N)/(N_uz − N_bal)))', { f: `MIN(1,MAX(0.1,(D${rNuz}-D${rN})/MAX(1,D${rNuz}-D${rNbal})))`, v: sl.K, s: S.NUM3 }, '—');
+  const rMadd = addStep(L('Additional Slender Moments Madd,x / y', '細長附加彎矩 Madd,x / y'), 'M_add,x', '= IF(λ>λ_lim, N·(1/2000)·(le/D)²·K·D/1000, 0)', { f: `IF(D${rSlend}>D${rShortLim},(D${rN}*(1/2000)*(D${rLex}/D${rD})^2*D${rKred}*D${rD})/1000,0)`, v: sl.MaddX_kNm, s: S.NUM1 }, 'kNm', { f: `IF(F${rSlend}>D${rShortLim},(D${rN}*(1/2000)*(F${rLex}/D${rD})^2*D${rKred}*D${rD})/1000,0)`, v: sl.MaddY_kNm, s: S.NUM1 }, { v: 'M_add,y', s: S.TEXT_C });
+  const rMmin = addStep(L('Min Eccentricity Moment M_min (Cl. 6.2.1.2)', '最小偏心彎矩 M_min'), 'M_min', '= N × MIN(0.05·D, 20) / 1000', { f: `(D${rN}*MIN(0.05*D${rD},20))/1000`, v: sl.Mmin_kNm, s: S.NUM1 }, 'kNm');
+  const rMdes = addStep(L('Resultant Design Moment M_des vs M_cap(N)', '合成設計彎矩 M_des 與承載力'), 'M_des', '= MAX(√((|Mx|+Madd,x)² + (|My|+Madd,y)²), M_min)', { f: `MAX(SQRT((ABS(D${rMx})+D${rMadd})^2+(ABS(F${rMx})+F${rMadd})^2),D${rMmin})`, v: nm.Mdes_kNm, s: S.NUM1_BOLD }, 'kNm', { f: `D${rMcap}`, v: nm.Mcap_kNm, s: S.NUM1_BOLD }, { v: 'M_cap(N)', s: S.TEXT_C });
+  const rUrNM = addStep(L('Circular N–M Utilization Ratio', '圓柱壓彎相關應力比'), 'UR_NM', '= M_des / M_cap(N) (and N ≤ N_uz)', { f: `IF(D${rN}>D${rNuz},9.99,MAX(IF(AND(D${rN}/MAX(1,F${rNuz})>1,D${rMdes}<=D${rMmin}),D${rN}/MAX(1,F${rNuz}),0),IF(D${rMcap}>0.1,D${rMdes}/D${rMcap},IF(D${rMdes}>0,9.99,D${rN}/MAX(1,F${rNuz})))))`, v: nm.ur, s: urStyle(S, nm.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: nm.pass ? passWord : failWord, s: nm.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  // 3. CIRCULAR COLUMN SHEAR & HK CL. 9.5 DETAILING
+  sb.addMergedBanner(`3. ${L('CIRCULAR SHEAR & HK CL. 9.5 DETAILING', '圓柱抗剪與香港 Cl. 9.5 構造檢核')} — Cl. 6.2.1.5 & Cl. 9.5`, S.CHK_HDR, 7, 20);
+  const rVres = addStep(L('Resultant Shear V_res & Eff. Section (bv,eff, d_eff)', '合成剪力與等效抗剪截面'), 'V_res', 'V_res = √(Vx²+Vy²) ; bv,eff = πD/4 ; d_eff = D/2 + (2/π)rs', { f: `SQRT(D${rVx}^2+F${rVx}^2)`, v: sh.Vres_kN, s: S.NUM1_BOLD }, 'kN', { f: `D${rD}/2+(2/PI())*D${rRs}`, v: sh.dEff, s: S.NUM1 }, { v: 'd_eff (mm)', s: S.TEXT_C });
+  const rBvEff = addStep(L('Effective Web Width bv,eff', '等效抗剪寬度 bv,eff'), 'b_v,eff', '= (π/4) × D (= Ac / D)', { f: `(PI()/4)*D${rD}`, v: sh.bvEff, s: S.NUM1 }, 'mm');
+  const rVcol = addStep(L('Circular Column Shear Stress v & vmax', '圓柱設計剪應力 v'), 'v', '= (V_res × 1000) / (bv,eff · d_eff) ≤ vmax', { f: `(D${rVres}*1000)/MAX(1,D${rBvEff}*F${rVres})`, v: sh.v, s: S.NUM2_BOLD }, 'N/mm²', { f: `MIN(0.8*SQRT(D${rFcu}),7)`, v: sh.vMax, s: S.NUM2 }, { v: 'v_max', s: S.TEXT_C });
+  const { rVc } = addVcSteps('CirCol', `D${rTotBars}/2`, `D${rBvEff}`, `F${rVres}`, rFcu, { rhoPct: Math.max(0.15, Math.min(3, 50 * rb.Asc / (sh.bvEff * sh.dEff))), depthFactor: Math.max(0.67, Math.pow(400 / Math.max(50, sh.dEff), 0.25)), fcuFactor: Math.pow(Math.min(40, Math.max(25, d.fcu)) / 25, 1 / 3), vc: sh.vcBase });
+  const rVcPr = addStep(L('Axial-Enhanced Shear Strength vc\'', '軸壓增強混凝土抗剪強度'), 'v_c\'', '= vc + MIN(vmax−vc, MAX(0, 0.6·(N/Ac)·MIN(1, V_res·D/M_des)))', { f: `D${rVc}+MAX(0,MIN(F${rVcol}-D${rVc},0.6*((D${rN}*1000)/F${rD})*IF(D${rMdes}>1,MIN(1,(D${rVres}*(D${rD}/1000))/D${rMdes}),0)))`, v: sh.vcPrime, s: S.NUM3_BOLD }, 'N/mm²');
+  const rColLinks = addStep(L('Circular Links/Helix Asv/sv Req vs Eff. Prov', '圓箍／螺旋抗剪所需與有效實配'), 'Asv/sv', 'Req = IF(v>vc\'+0.4, bv,eff·(v−vc\')/fyvd, 0) ; Prov = (π/2)·A_link/sv', { f: `IF(D${rVcol}>D${rVcPr}+0.4,(D${rBvEff}*(D${rVcol}-D${rVcPr}))/F${rFyv},0)`, v: sh.AsvSvReq, s: S.NUM3 }, 'mm²/mm', { f: `((PI()/2)*PI()*D${rLinkDia}^2/4)/MAX(1,F${rLinkDia})`, v: sh.AsvSvProv, s: S.NUM3 }, { v: 'Eff. Prov', s: S.TEXT_C });
+  const rUrShear = addStep(L('Circular Column Shear Utilization Ratio', '圓柱抗剪應力比'), 'UR_V', '= MAX(v/vmax, link/vc\' check)', { f: `MAX(D${rVcol}/F${rVcol},IF(D${rColLinks}>0,D${rColLinks}/MAX(0.01,F${rColLinks}),D${rVcol}/MAX(0.1,D${rVcPr}+0.4)))`, v: sh.ur, s: urStyle(S, sh.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: sh.pass ? passWord : failWord, s: sh.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  const rClearSp = addStep(L('Circumferential Clear Bar Spacing vs Min', '圓周鋼筋淨距與限值'), 's_clear', '= 2·rs·SIN(π/n) − Ø_bar ≥ MAX(Ø_bar, 25)', { f: `2*D${rRs}*SIN(PI()/MAX(1,D${rNBars}))-D${rBarDia}`, v: dt.clearBarSpacing, s: S.NUM1 }, 'mm', { f: `MAX(D${rBarDia},25)`, v: dt.minClearSpacing, s: S.NUM0 }, { v: 'Min (mm)', s: S.TEXT_C });
+  const rMaxLSp = addStep(L('HK Link/Helix Limits & Confinement ρ_vol', '香港圓柱箍筋限值與約束率'), 's_v,max', 'Ø_link ≥ MAX(6, Ø/4) ; sv ≤ MIN(12Ø, D, 300)', { f: `MIN(12*D${rBarDia},D${rD},300)`, v: dt.maxLinkSp, s: S.NUM0 }, 'mm', { f: `MAX(6,ROUND(D${rBarDia}/4+0.49,0))`, v: dt.minLinkDia, s: S.NUM0 }, { v: 'Min Ø (mm)', s: S.TEXT_C });
+  const rUrDet = addStep(L('HK Detailing & Slenderness UR', '構造與長細比應力比'), 'UR_det', 'n≥6, Ø≥12, 0.8%≤ρ≤6.0%, s_clear, Ø_link, sv, λ≤60', { f: `IF(AND(D${rNBars}>=6,D${rBarDia}>=12,F${rTotBars}>=0.8,F${rTotBars}<=6,D${rClearSp}>=F${rClearSp},D${rLinkDia}>=F${rMaxLSp},F${rLinkDia}<=D${rMaxLSp},MAX(D${rSlend},F${rSlend})<=60),MIN(0.95,F${rTotBars}/6),1.05)`, v: dt.pass ? Math.min(0.95, rb.rhoPct / 6) : 1.05, s: dt.pass ? S.UR_PASS : S.UR_FAIL }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: dt.pass ? passWord : failWord, s: dt.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  finalizeSummary([
+    { name: L('Circular N–M Interaction', '圓柱壓彎相關'), sym: 'UR_NM', clause: 'Cl. 6.2.1.4 / Fig. 6.1', ref: `D${rUrNM}`, val: nm.ur, pass: nm.pass },
+    { name: L('Circular Column Shear', '圓柱抗剪'), sym: 'UR_V', clause: 'Cl. 6.2.1.5', ref: `D${rUrShear}`, val: sh.ur, pass: sh.pass },
+    { name: L('HK Detailing & Slenderness', '香港 Cl. 9.5 構造'), sym: 'UR_det', clause: 'Cl. 9.5 (n≥6, 0.8%–6.0%)', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, rb.rhoPct / 6) : 1.05, pass: dt.pass }
+  ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
+
+  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), nmSheet.xml] };
+}
+
 // ==================== MODULE 4: RC WALL (WITH LIVE IN-PLANE & OUT-OF-PLANE N-M SHEET) ====================
 function buildWallWorkbook(d, res, lang, S) {
   const sheetNames = lang === 'zh' ? ['剪力牆設計計算書', 'N-M 相關曲線'] : ['Wall Calc Sheet', 'N-M Envelope'];
@@ -1376,6 +1585,7 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
   if (moduleName === 'beam') built = buildBeamWorkbook(inputs, result, lang, S);
   else if (moduleName === 'slab') built = buildSlabWorkbook(inputs, result, lang, S);
   else if (moduleName === 'column') built = buildColumnWorkbook(inputs, result, lang, S);
+  else if (moduleName === 'circol') built = buildCircularColumnWorkbook(inputs, result, lang, S);
   else if (moduleName === 'wall') built = buildWallWorkbook(inputs, result, lang, S);
   else if (moduleName === 'punching') built = buildPunchingWorkbook(inputs, result, lang, S);
   else if (moduleName === 'footing') built = buildFootingWorkbook(inputs, result, lang, S);
