@@ -82,8 +82,8 @@ export function calcBS8007CrackWidth({ Msls_kNm_m, Tsls_kN_m = 0, h_mm, d_mm, cF
   // Surface strain eps_1 extrapolated to tension face (a' = h_mm)
   const eps1 = (fs / ES) * ((h_mm - xe) / Math.max(10, d_mm - xe));
 
-  // BS 8007 Eq. B.2 (0.20mm -> denom 3) / Eq. B.3 (0.10mm -> denom 1.5)
-  const stiffFactor = wMax_mm <= 0.12 ? 1.5 : 3.0;
+  // BS 8007 Eq. B.2 (0.20mm -> 1.0/3 => denom 3.0) / Eq. B.3 (0.10mm -> 1.5/3 => denom 2.0)
+  const stiffFactor = wMax_mm <= 0.12 ? 2.0 : 3.0;
   const eps2 = (b * (h_mm - xe) * (h_mm - xe)) / (stiffFactor * ES * Math.max(1, AsProv_mm2_m) * Math.max(10, d_mm - xe));
   const epsM = Math.max(0, eps1 - eps2);
 

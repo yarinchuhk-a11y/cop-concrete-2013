@@ -1861,10 +1861,11 @@ function renderWaterTankResults(d, res) {
       <div class="check-top"><div class="check-title-wrap"><h3>4. SLS Flexural Crack Width Check (Watertightness Control)</h3><div class="check-clause">BS 8007:1987 Appendix B (Eq. B.1–B.3, w_max = ${g.wMax_mm.toFixed(2)} mm, αe = ${cr.vert.alphaE})</div></div>${badgeHtml(cr.pass)}</div>
       ${urBarHtml(cr.ur)}
       <table class="calc-table">
-        <tr><td>Vertical Inner Face (Base): fs / acr / wk vs w_max</td><td>${cr.vert.fs} MPa · ${cr.vert.acr} mm → <strong>${cr.vert.wk} mm</strong> (≤ ${g.wMax_mm.toFixed(2)}, UR=${cr.vert.ur})</td></tr>
-        <tr><td>Horizontal Inner Face (Corner + Th): fs / acr / wk vs w_max</td><td>${cr.horiz.fs} MPa · ${cr.horiz.acr} mm → <strong>${cr.horiz.wk} mm</strong> (≤ ${g.wMax_mm.toFixed(2)}, UR=${cr.horiz.ur})</td></tr>
+        <tr><td>Vertical Inner Face (Base): fs / acr / wk vs w_max</td><td>${cr.vert.fs} MPa · ${cr.vert.acr} mm → <strong>${cr.vert.wk === 0 ? '0.000 mm (Uncracked)' : `${cr.vert.wk} mm`}</strong> (≤ ${g.wMax_mm.toFixed(2)}, UR=${cr.vert.ur})</td></tr>
+        <tr><td>Horizontal Inner Face (Corner + Th): fs / acr / wk vs w_max</td><td>${cr.horiz.fs} MPa · ${cr.horiz.acr} mm → <strong>${cr.horiz.wk === 0 ? '0.000 mm (Uncracked)' : `${cr.horiz.wk} mm`}</strong> (≤ ${g.wMax_mm.toFixed(2)}, UR=${cr.horiz.ur})</td></tr>
       </table>
       ${formulaBlockHtml(fs.cracking)}
+      ${cr.vert.wk === 0 && cr.horiz.wk === 0 ? '<div class="calc-note">Both faces have ε₁ ≤ ε₂ under SLS hydrostatic actions — wall remains uncracked in flexure (w_k = 0.000 mm per BS 8007 App. B).</div>' : ''}
     </div>
 
     <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">

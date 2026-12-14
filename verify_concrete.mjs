@@ -240,6 +240,10 @@ assert(tank3.summary.pass === true, `Deep 4m sprinkler water tank passes (UR=${t
 const tankLowDur = checkWaterTankCoP2013({ ...tank1In, fcu: 30, cover: 30 });
 assert(tankLowDur.detailing.pass === false && tankLowDur.detailing.issues.length >= 2, 'BS 8007 rejects C30 concrete & <40mm cover in water tank');
 
+// Deep open-top tank verifying non-zero cracked-section BS 8007 crack width (eps1 > eps2 -> wk > 0)
+const tankCracked = checkWaterTankCoP2013({ ...tank2In, Lx_m: 8.0, Ly_m: 5.0, H_m: 4.5, Hw_m: 4.3, tw: 350, tb: 400, vertDia: 20, vertSpacing: 150, horizDia: 16, horizSpacing: 150 });
+assert(tankCracked.cracking.vert.wk > 0.05 && tankCracked.cracking.vert.wk < 0.20, `Deep open-top tank computes non-zero cracked wk,v = ${tankCracked.cracking.vert.wk} mm`);
+
 // 10. Formula Sheets Verification across all 7 Modules (No NaN/undefined in symbolic or substituted strings)
 function verifyFormulaSheets(res, expectedKeys, label) {
   assert(res.formulaSheets && typeof res.formulaSheets === 'object', `${label} has formulaSheets`);
