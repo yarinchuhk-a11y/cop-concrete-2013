@@ -291,7 +291,11 @@ for (const [mod, inp, res, lang, minFormulas] of excelModules) {
   assert(isZip, `XLSX valid ZIP header for ${mod} (${lang}, ${bytes.length} B)`);
   assert(filename.endsWith('.xlsx') && !/[\\/:*?"<>|]/.test(filename), `XLSX safe filename for ${mod}: ${filename}`);
   assert(sheetNames.length === 2 && fCount >= minFormulas, `XLSX ${mod} (${lang}) has >=${minFormulas} live formulas (got ${fCount})`);
-  assert(!raw.includes('NaN') && !raw.includes('undefined'), `XLSX ${mod} (${lang}) has zero NaN/undefined`);
+  assert(!raw.includes('NaN') && !raw.includes('undefined') && !raw.includes('[object Object]'), `XLSX ${mod} (${lang}) has zero NaN/undefined/[object Object]`);
+  if (lang === 'en') {
+    const utf8 = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }).decode(bytes) : raw;
+    assert(!/[\u4e00-\u9fff]/.test(utf8), `XLSX ${mod} (en) has zero stray Chinese characters`);
+  }
 }
 
 // 13. i18n Parity

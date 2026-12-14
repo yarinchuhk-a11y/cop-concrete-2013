@@ -1136,7 +1136,7 @@ function buildCircularColumnWorkbook(d, res, lang, S) {
   const rVx = addStep(L('Factored Shears Vx / Vy', '設計雙向剪力 Vx / Vy'), 'V_x', 'V_res = √(Vx² + Vy²)', { v: d.Vx_kN, s: S.INP_1 }, 'kN', { v: d.Vy_kN, s: S.INP_1 }, { v: 'Vy (Input)', s: S.TEXT_C });
   const rNBars = addStep(L('Total Longitudinal Bars n (min 6)', '縱向主筋總數 n (≥6)'), 'n', 'Uniform circular ring', { v: d.nBars, s: S.INP_0 }, 'nos');
   const rBarDia = addStep(L('Main Bar Diameter', '縱向主筋直徑'), 'Ø_bar', 'A_bar = π·Ø²/4', { v: d.barDia, s: S.INP_0 }, 'mm', { f: `PI()*D${sb.nextRowNum()}^2/4`, v: Math.PI * d.barDia * d.barDia / 4, s: S.NUM1 }, { v: 'A_bar (mm²)', s: S.TEXT_C });
-  const rLinkDia = addStep(`${linkLabel} Ø & Spacing/Pitch`, `${linkLabel}直徑與間距`, 'Ø_link', linkLabel, { v: d.linkDia, s: S.INP_0 }, 'mm', { v: d.linkSpacing, s: S.INP_0 }, { v: 's_v (Input)', s: S.TEXT_C });
+  const rLinkDia = addStep(L(`${linkLabel} Ø & Spacing/Pitch`, `${linkLabel}直徑與間距`), 'Ø_link', linkLabel, { v: d.linkDia, s: S.INP_0 }, 'mm', { v: d.linkSpacing, s: S.INP_0 }, { v: 's_v (Input)', s: S.TEXT_C });
 
   sb.addBlankRow(8);
   addSectionHeader('SECTION B. STEP-BY-STEP CALCULATIONS (100% LIVE EXCEL FORMULAS)', 'B. 逐條詳細規範計算步驟 (100% Excel 實時公式)');
