@@ -3,7 +3,7 @@
 export const I18N = {
   en: {
     appTitle: 'CoP Concrete 2013',
-    appSubtitle: 'RC Beam, Slab, Column, Wall, Punching, Footing & Staircase Designer',
+    appSubtitle: 'RC Beam, Slab, Column, Wall, Punching, Footing, Staircase & Water Tank Designer',
     codeBadge: 'HKBD CoP Concrete 2013',
     navBeam: 'Beam',
     navSlab: 'Slab',
@@ -13,6 +13,7 @@ export const I18N = {
     navPunching: 'Punching Shear',
     navFooting: 'Pad Footing',
     navStair: 'Staircase',
+    navTank: 'Water Tank',
     btnPrint: 'Export PDF',
     btnExportExcel: 'Export Excel',
     secPresets: 'Quick HK Design Scenarios',
@@ -55,6 +56,11 @@ export const I18N = {
     cirHelix: 'Continuous Helical Spiral',
     // Wall
     wallBracing: 'Wall Bracing (Cl. 6.2.2)',
+    // Water Tank
+    tankTopCond: 'Wall Top Condition (BS 8007)',
+    tankPropped: 'Roof-Covered (Propped Top)',
+    tankOpen: 'Open-Top (Cantilever Top Free)',
+    tankCrackLim: 'Crack Width Limit w_max (BS 8007)',
     // Titles
     cadTitle: 'Reinforcement Detail (CAD)',
     nmChartTitle: 'N–M Interaction Envelope (HK CoP 2013)',
@@ -62,7 +68,7 @@ export const I18N = {
   },
   zh: {
     appTitle: 'CoP Concrete 2013',
-    appSubtitle: '香港混凝土梁、板、柱、牆、沖切、基礎及樓梯設計系統',
+    appSubtitle: '香港混凝土梁、板、柱、牆、沖切、基礎、樓梯及水缸設計系統',
     codeBadge: '香港屋宇署 混凝土作業守則 2013',
     navBeam: '梁 (Beam)',
     navSlab: '樓板 (Slab)',
@@ -72,6 +78,7 @@ export const I18N = {
     navPunching: '沖切剪力',
     navFooting: '獨立基礎',
     navStair: '樓梯設計',
+    navTank: '水缸設計',
     btnPrint: '匯出 PDF',
     btnExportExcel: '匯出 Excel',
     secPresets: '香港常用結構範例',
@@ -114,6 +121,11 @@ export const I18N = {
     cirHelix: '連續螺旋箍筋 (Helix)',
     // Wall
     wallBracing: '牆體側向支撐 (Cl. 6.2.2)',
+    // Water Tank
+    tankTopCond: '池壁頂部支承條件 (BS 8007)',
+    tankPropped: '有蓋水缸 (頂部樓板支撐)',
+    tankOpen: '開頂水缸 (頂部自由懸臂)',
+    tankCrackLim: '容許裂縫寬度 w_max (BS 8007)',
     // Titles
     cadTitle: '截面配筋大樣圖 (CAD)',
     nmChartTitle: '軸力–彎矩相關曲線 (N–M Envelope)',

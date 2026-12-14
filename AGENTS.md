@@ -11,7 +11,7 @@ This file provides project architecture, Hong Kong engineering invariants, and w
 - **Languages**: Bilingual English (`en`) and Traditional Chinese (`zh`). Maintain 100% key parity in `js/i18n.js`.
 
 ## 2. File Map
-- `index.html` — Main shell, 8 module tabs (`beam`, `slab`, `column`, `circol`, `wall`, `punching`, `footing`, `stair`), sidebar placeholder, print calc sheet header.
+- `index.html` — Main shell, 9 module tabs (`beam`, `slab`, `column`, `circol`, `wall`, `punching`, `footing`, `stair`, `tank`), sidebar placeholder, print calc sheet header.
 - `styles.css` — Engineering workbench stylesheet + `@media print` calculation sheet formatting.
 - `js/rebar.js` — Shared HK CoP 2013 stress block parameters (`getStressBlockParams`), Table 6.3 concrete shear stress (`calcConcreteShearVc`), `getMaxShearStress`, metric rebar areas, and economical bar suggesters.
 - `js/beamEngine.js` — Rectangular & Flanged (T/L) Beam flexure, shear, torsion (Cl. 6.3, Tables 6.17–6.18), deflection, crack control.
@@ -22,11 +22,12 @@ This file provides project architecture, Hong Kong engineering invariants, and w
 - `js/punchingEngine.js` — Flat slab punching shear (Cl. 6.1.5): $u_0$, $u_1$ at $1.5d$, $\beta$, shear links up to $2v_c$, outer perimeters at $0.75d$.
 - `js/footingEngine.js` — Pad footing (Cl. 6.7): SLS bearing/uplift, ULS X/Y flexure, $1.0d$ one-way shear, face & $1.5d$ punching shear with soil deduction.
 - `js/stairEngine.js` — Longitudinal waist-slab staircase (Cl. 6.6): sloped dead load on plan, exact 3-segment beam moments, Cl. 6.6.2.1 `+15%` $L/d$ enhancement for flight $\ge 60\%$.
-- `js/rcSvg.js` — Parametric CAD SVG drawings for all 8 modules + live $N\text{–}M$ interaction envelope chart.
-- `js/exportExcel.js` — Zero-dependency native Excel (`.xlsx` OOXML) full-formula step-by-step calculation sheet exporter for all 8 modules (only blue input cells hold constants; live strain-compatibility N–M sheets for Rectangular Column, Circular Column & Wall).
+- `js/waterTankEngine.js` — Rectangular RC water tank (HKBD CoP 2013 & BS 8007:1987): open-top & roof-propped PCA/Reynolds two-way hydrostatic wall moments, direct horizontal ring tension, ULS flexure & base shear ($\gamma_f = 1.4$), BS 8007 Appendix B flexural crack width (0.20 / 0.10 mm), and 0.35% early thermal minimum steel & durability detailing.
+- `js/rcSvg.js` — Parametric CAD SVG drawings for all 9 modules + live $N\text{–}M$ interaction envelope chart.
+- `js/exportExcel.js` — Zero-dependency native Excel (`.xlsx` OOXML) full-formula step-by-step calculation sheet exporter for all 9 modules (only blue input cells hold constants; live strain-compatibility N–M sheets for Rectangular Column, Circular Column & Wall).
 - `js/i18n.js` — Bilingual EN / 繁體中文 dictionary.
-- `js/app.js` — Interactive 8-module UI controller, 25 HK design presets, Excel export & Print Calc Sheet triggers.
-- `verify_concrete.mjs` — Automated verification suite (380 assertions).
+- `js/app.js` — Interactive 9-module UI controller, 28 HK design presets, Excel export & Print Calc Sheet triggers.
+- `verify_concrete.mjs` — Automated verification suite (442 assertions).
 
 ## 3. Critical HK CoP Concrete 2013 Invariants
 1. **Material Safety Factors**: $\gamma_m = 1.5$ (concrete flexure, $f_{cd} = 0.67 f_{cu} / 1.5$), $\gamma_m = 1.25$ (concrete shear), $\gamma_m = 1.15$ (steel, $f_{yd} = 0.87 f_y$).

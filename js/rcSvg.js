@@ -704,3 +704,108 @@ export function renderCircularColumnSVG(inputs, res) {
     </svg>
   `;
 }
+
+// ==================== 10. RC WATER TANK SECTION & PLAN CAD ====================
+export function renderWaterTankSVG(inputs, res) {
+  const W = 340, H = 265;
+  const g = res.geometry;
+  const ld = res.loading;
+  const fill = res.summary.pass ? 'url(#concFill)' : 'url(#concFail)';
+
+  // Left half: Tank Cross-Section with water level, hydrostatic pressure triangle & wall/base rebar
+  const secX = 52, secW = 136, secTop = 36, secH = 128;
+  const twPx = Math.max(9, Math.min(18, (g.tw / 1000) * 38));
+  const tbPx = Math.max(10, Math.min(20, (g.tb / 1000) * 38));
+  const roofPx = g.topCond === 'propped' ? Math.max(7, twPx * 0.72) : 0;
+
+  const inL = secX + twPx;
+  const inR = secX + secW - twPx;
+  const inBot = secTop + secH - tbPx;
+  const inTop = secTop + roofPx;
+  const clearHPx = Math.max(24, inBot - inTop);
+  const waterFrac = Math.max(0.15, Math.min(1.0, g.Hw_m / Math.max(0.2, g.H_m)));
+  const waterHPx = clearHPx * waterFrac;
+  const waterY = inBot - waterHPx;
+
+  // Water fill inside section
+  const hwLabelY = (waterY - inTop) < 16 ? waterY + 13 : waterY - 8;
+  const waterSvg = `
+    <rect x="${inL.toFixed(1)}" y="${waterY.toFixed(1)}" width="${(inR - inL).toFixed(1)}" height="${waterHPx.toFixed(1)}" fill="#38BDF8" opacity="0.22"/>
+    <line x1="${inL.toFixed(1)}" y1="${waterY.toFixed(1)}" x2="${inR.toFixed(1)}" y2="${waterY.toFixed(1)}" stroke="#0284C7" stroke-width="1.4" stroke-dasharray="4,2"/>
+    <polygon points="${((inL + inR) / 2 - 4).toFixed(1)},${(waterY - 5).toFixed(1)} ${((inL + inR) / 2 + 4).toFixed(1)},${(waterY - 5).toFixed(1)} ${((inL + inR) / 2).toFixed(1)},${waterY.toFixed(1)}" fill="#0284C7"/>
+    <text x="${((inL + inR) / 2).toFixed(1)}" y="${hwLabelY.toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace" fill="#0369A1">Hw=${g.Hw_m}m</text>
+  `;
+
+  // Concrete U-shape (open) or box (propped roof)
+  let concSec = '';
+  if (g.topCond === 'propped') {
+    concSec = `
+      <rect x="${secX}" y="${secTop}" width="${secW}" height="${secH}" fill="${fill}" stroke="#0F172A" stroke-width="1.5"/>
+      <rect x="${inL}" y="${inTop}" width="${inR - inL}" height="${inBot - inTop}" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.2"/>
+    `;
+  } else {
+    const uPts = [
+      `${secX},${secTop}`, `${inL},${secTop}`, `${inL},${inBot}`, `${inR},${inBot}`,
+      `${inR},${secTop}`, `${secX + secW},${secTop}`, `${secX + secW},${secTop + secH}`, `${secX},${secTop + secH}`
+    ].join(' ');
+    concSec = `<polygon points="${uPts}" fill="${fill}" stroke="#0F172A" stroke-width="1.5" stroke-linejoin="round"/>`;
+  }
+
+  // Wall & Base Double-Face Rebar Lines (strictly inside cover)
+  const cOff = 2.6;
+  const rebarSec = `
+    <polyline points="${(secX + cOff).toFixed(1)},${(secTop + cOff).toFixed(1)} ${(secX + cOff).toFixed(1)},${(secTop + secH - cOff).toFixed(1)} ${(secX + secW - cOff).toFixed(1)},${(secTop + secH - cOff).toFixed(1)} ${(secX + secW - cOff).toFixed(1)},${(secTop + cOff).toFixed(1)}" fill="none" stroke="#DC2626" stroke-width="1.4"/>
+    <polyline points="${(inL - cOff).toFixed(1)},${(inTop + cOff).toFixed(1)} ${(inL - cOff).toFixed(1)},${(inBot + cOff).toFixed(1)} ${(inR + cOff).toFixed(1)},${(inBot + cOff).toFixed(1)} ${(inR + cOff).toFixed(1)},${(inTop + cOff).toFixed(1)}" fill="none" stroke="#DC2626" stroke-width="1.4"/>
+    ${g.topCond === 'propped' ? `<line x1="${(secX + cOff).toFixed(1)}" y1="${(secTop + roofPx / 2).toFixed(1)}" x2="${(secX + secW - cOff).toFixed(1)}" y2="${(secTop + roofPx / 2).toFixed(1)}" stroke="#059669" stroke-width="1.3" stroke-dasharray="4,2"/>` : ''}
+  `;
+
+  // Hydrostatic Pressure Triangle on right wall (inside -> pushing outward right)
+  const pTriX = secX + secW + 6;
+  const pTriW = 34;
+  const triSvg = `
+    <polygon points="${pTriX},${waterY.toFixed(1)} ${pTriX},${inBot.toFixed(1)} ${(pTriX + pTriW).toFixed(1)},${inBot.toFixed(1)}" fill="#0284C7" opacity="0.16" stroke="#0284C7" stroke-width="1.2"/>
+    <line x1="${pTriX}" y1="${(waterY + waterHPx * 0.5).toFixed(1)}" x2="${(pTriX + pTriW * 0.45).toFixed(1)}" y2="${(waterY + waterHPx * 0.5).toFixed(1)}" stroke="#0284C7" stroke-width="1" marker-end="url(#arrE)"/>
+    <line x1="${pTriX}" y1="${(waterY + waterHPx * 0.85).toFixed(1)}" x2="${(pTriX + pTriW * 0.80).toFixed(1)}" y2="${(waterY + waterHPx * 0.85).toFixed(1)}" stroke="#0284C7" stroke-width="1" marker-end="url(#arrE)"/>
+    <text x="${(pTriX + pTriW / 2 + 2).toFixed(1)}" y="${(inBot + 13).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace" fill="#0369A1">p=${ld.pSls_kPa}kPa</text>
+  `;
+
+  // Right side: Tank Plan View (Lx x Ly)
+  const plBoxX = 242, plBoxY = 44, plMaxW = 84, plMaxH = 88;
+  const pScale = Math.min(plMaxW / Math.max(1, g.Lx_m), plMaxH / Math.max(1, g.Ly_m));
+  const plW = Math.max(36, g.Lx_m * pScale);
+  const plH = Math.max(32, g.Ly_m * pScale);
+  const plX = plBoxX + (plMaxW - plW) / 2;
+  const plY = plBoxY + (plMaxH - plH) / 2;
+  const plTw = Math.max(4.5, Math.min(8, twPx * 0.5));
+
+  const planSvg = `
+    <text x="${(plX + plW / 2).toFixed(1)}" y="34" text-anchor="middle" font-size="9" font-weight="700" font-family="ui-monospace, monospace" fill="#334155">PLAN (${g.Lx_m}×${g.Ly_m}m)</text>
+    <rect x="${plX.toFixed(1)}" y="${plY.toFixed(1)}" width="${plW.toFixed(1)}" height="${plH.toFixed(1)}" fill="${fill}" stroke="#0F172A" stroke-width="1.3"/>
+    <rect x="${(plX + plTw).toFixed(1)}" y="${(plY + plTw).toFixed(1)}" width="${(plW - 2 * plTw).toFixed(1)}" height="${(plH - 2 * plTw).toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+    <text x="${(plX + plW / 2).toFixed(1)}" y="${(plY + plH / 2 + 3).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" font-family="ui-monospace, monospace" fill="#0369A1">${g.volume_m3} m³</text>
+    <text x="${(plX + plW / 2).toFixed(1)}" y="${(plY + plH + 14).toFixed(1)}" text-anchor="middle" font-size="8.5" font-family="ui-monospace, monospace" fill="#475569">L/H = ${g.ratioLH}</text>
+  `;
+
+  // Dimensions & Rebar Summary Legend along bottom
+  const dims = `
+    <text x="${(secX + secW / 2).toFixed(1)}" y="22" text-anchor="middle" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">SECTION (${g.topCond === 'propped' ? 'Roof-Propped' : 'Open-Top'}) · tw=${g.tw} / tb=${g.tb}</text>
+    ${dimArrow(secX - 16, inTop, secX - 16, inBot, `H=${g.H_m}m`, secX - 19, (inTop + inBot) / 2 + 3, 'end')}
+    ${dimArrow(secX, secTop + secH + 18, secX + secW, secTop + secH + 18, `L = ${g.Llong} m`, secX + secW / 2, secTop + secH + 31, 'middle')}
+    <text x="18" y="218" font-size="9" font-weight="700" font-family="ui-monospace, monospace" fill="#B91C1C">Wall Vert (E.F.): T${inputs.vertDia}-${inputs.vertSpacing}   |   Wall Horiz (E.F.): T${inputs.horizDia}-${inputs.horizSpacing}</text>
+    <text x="18" y="234" font-size="9" font-weight="700" font-family="ui-monospace, monospace" fill="#047857">Base Slab (E.F.): T${inputs.baseDia}-${inputs.baseSpacing}   |   BS 8007 w_max = ${g.wMax_mm.toFixed(2)} mm (c=${g.cover}mm)</text>
+    <text x="18" y="250" font-size="8.5" font-family="ui-monospace, monospace" fill="#334155">Max Crack Width: wk,v = ${res.cracking.vert.wk} mm, wk,h = ${res.cracking.horiz.wk} mm</text>
+  `;
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" class="cad-svg">
+      ${DIM_DEFS}
+      <rect width="${W}" height="${H}" fill="url(#draftGrid)" rx="6"/>
+      ${concSec}
+      ${waterSvg}
+      ${rebarSec}
+      ${triSvg}
+      ${planSvg}
+      ${dims}
+    </svg>
+  `;
+}

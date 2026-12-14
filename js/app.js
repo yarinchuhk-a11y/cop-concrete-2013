@@ -10,6 +10,7 @@ import { checkWallCoP2013 } from './wallEngine.js';
 import { checkPunchingCoP2013 } from './punchingEngine.js';
 import { checkFootingCoP2013 } from './footingEngine.js';
 import { checkStairCoP2013 } from './stairEngine.js';
+import { checkWaterTankCoP2013 } from './waterTankEngine.js';
 import {
   renderBeamSVG,
   renderSlabSVG,
@@ -19,7 +20,8 @@ import {
   renderNMChartSVG,
   renderPunchingSVG,
   renderFootingSVG,
-  renderStairSVG
+  renderStairSVG,
+  renderWaterTankSVG
 } from './rcSvg.js';
 import { exportConcreteCalcToExcel } from './exportExcel.js';
 import { exportActiveCalcToPdf } from './exportPdf.js';
@@ -144,6 +146,20 @@ const PRESETS = {
       labelEn: 'Long-Span Atrium Stair', labelZh: '大跨度大堂樓梯',
       data: { ref: 'ST3 — Feature Atrium Stair', fcu: 40, fy: 500, cover: 25, support: 'simple', hw: 275, riser: 155, going: 280, nTreads: 12, Lland1_m: 1.0, Lland2_m: 1.0, finishes_kPa: 2.0, qk_kPa: 5.0, diaMain: 20, spacingMain: 125, diaTop: 16, spacingTop: 175, diaDist: 12, spacingDist: 175 }
     }
+  ],
+  tank: [
+    {
+      labelEn: 'Roof Potable / F.S. Tank', labelZh: '天台食水／消防缸 (有蓋)',
+      data: { ref: 'WT1 — Roof F.S. & Potable Tank', fcu: 40, fy: 500, cover: 45, topCond: 'propped', wMax_mm: 0.20, Lx_m: 6.0, Ly_m: 4.0, H_m: 3.0, Hw_m: 2.8, gammaW: 10.0, tw: 300, tb: 350, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 150, baseDia: 16, baseSpacing: 150 }
+    },
+    {
+      labelEn: 'Open-Top Pump Sump / Tank', labelZh: '開頂集水缸／水池',
+      data: { ref: 'WT2 — Open-Top Water Tank', fcu: 40, fy: 500, cover: 45, topCond: 'open', wMax_mm: 0.20, Lx_m: 5.0, Ly_m: 3.5, H_m: 2.6, Hw_m: 2.4, gammaW: 10.0, tw: 300, tb: 350, vertDia: 16, vertSpacing: 125, horizDia: 16, horizSpacing: 150, baseDia: 16, baseSpacing: 125 }
+    },
+    {
+      labelEn: 'Deep Sprinkler Tank (0.1mm)', labelZh: '深層花灑水缸 (0.1mm 裂縫)',
+      data: { ref: 'WT3 — Deep Sprinkler Tank', fcu: 45, fy: 500, cover: 50, topCond: 'propped', wMax_mm: 0.10, Lx_m: 8.0, Ly_m: 5.0, H_m: 4.2, Hw_m: 4.0, gammaW: 10.0, tw: 400, tb: 450, vertDia: 20, vertSpacing: 125, horizDia: 16, horizSpacing: 125, baseDia: 20, baseSpacing: 125 }
+    }
   ]
 };
 
@@ -157,7 +173,8 @@ const state = {
   wall: { ...PRESETS.wall[0].data },
   punching: { ...PRESETS.punching[0].data },
   footing: { ...PRESETS.footing[0].data },
-  stair: { ...PRESETS.stair[0].data }
+  stair: { ...PRESETS.stair[0].data },
+  tank: { ...PRESETS.tank[0].data }
 };
 
 const $ = id => document.getElementById(id);
@@ -220,7 +237,8 @@ function init() {
     else if (mod === 'wall') res = checkWallCoP2013(d);
     else if (mod === 'punching') res = checkPunchingCoP2013(d);
     else if (mod === 'footing') res = checkFootingCoP2013(d);
-    else res = checkStairCoP2013(d);
+    else if (mod === 'stair') res = checkStairCoP2013(d);
+    else res = checkWaterTankCoP2013(d);
     exportConcreteCalcToExcel(mod, d, res, state.lang);
   });
 
@@ -230,8 +248,8 @@ function init() {
     if (validateModuleInputs(mod, d).length > 0) return;
     const isZh = state.lang === 'zh';
     const modNames = isZh
-      ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土矩形柱', circol: '鋼筋混凝土圓形柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯' }
-      : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', circol: 'RC Circular Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase' };
+      ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土矩形柱', circol: '鋼筋混凝土圓形柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯', tank: '鋼筋混凝土水缸' }
+      : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', circol: 'RC Circular Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase', tank: 'RC Water Tank' };
     exportActiveCalcToPdf({
       lang: state.lang,
       filePrefix: 'CoP_Concrete_2013',
@@ -727,7 +745,7 @@ function renderSidebar() {
         </div>
       </div>
     `;
-  } else {
+  } else if (mod === 'stair') {
     // Staircase
     formHtml = `
       <div class="input-group-card">
@@ -784,6 +802,68 @@ function renderSidebar() {
         <div class="grid-2">
           <div class="field"><label>${L('Dist. Bar Ø', '分佈筋直徑')}</label><select data-k="diaDist">${selectOptions([10,12,16], d.diaDist, 'T')}</select></div>
           <div class="field"><label>${L('Dist. Spacing (mm)', '分佈筋間距 (mm)')}</label><input type="number" data-k="spacingDist" value="${nv(d.spacingDist)}" step="25"/></div>
+        </div>
+      </div>
+    `;
+  } else {
+    // Water Tank (HK CoP 2013 + BS 8007)
+    formHtml = `
+      <div class="input-group-card">
+        <div class="input-group-title">${t('secMaterial')} ${L('(BS 8007)', '(BS 8007)')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
+          <div class="field"><label>${L('Cover (mm)', '保護層 (mm)')}</label><input type="number" data-k="cover" value="${nv(d.cover)}" step="5"/></div>
+          <div class="field"><label>${L('γw (kN/m³)', '液體重度 γw')}</label><input type="number" data-k="gammaW" value="${nv(d.gammaW)}" step="0.1"/></div>
+        </div>
+        <div class="field">
+          <label>${t('tankCrackLim')}</label>
+          <select data-k="wMax_mm">
+            <option value="0.2" ${Number(d.wMax_mm) >= 0.15 ? 'selected' : ''}>${L('0.20 mm — Severe / Liquid Retaining (Standard HK)', '0.20 mm — 嚴峻／標準儲水結構 (香港常用)')}</option>
+            <option value="0.1" ${Number(d.wMax_mm) < 0.15 ? 'selected' : ''}>${L('0.10 mm — Critical Watertightness / Aesthetic', '0.10 mm — 高抗滲／關鍵防水部位')}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${L('Tank Geometry & Wall Support', '水缸尺寸與池壁支承')}</div>
+        <div class="field">
+          <label>${t('tankTopCond')}</label>
+          <select data-k="topCond">
+            <option value="propped" ${d.topCond === 'propped' ? 'selected' : ''}>${t('tankPropped')}</option>
+            <option value="open" ${d.topCond === 'open' ? 'selected' : ''}>${t('tankOpen')}</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Length Lx (m)', '內長 Lx (m)')}</label><input type="number" data-k="Lx_m" value="${nv(d.Lx_m)}" step="0.5"/></div>
+          <div class="field"><label>${L('Width Ly (m)', '內寬 Ly (m)')}</label><input type="number" data-k="Ly_m" value="${nv(d.Ly_m)}" step="0.5"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Wall Ht H (m)', '池壁高 H (m)')}</label><input type="number" data-k="H_m" value="${nv(d.H_m)}" step="0.2"/></div>
+          <div class="field"><label>${L('Water Hw (m)', '設計水深 Hw (m)')}</label><input type="number" data-k="Hw_m" value="${nv(d.Hw_m)}" step="0.2"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Wall tw (mm)', '壁厚 tw (mm)')}</label><input type="number" data-k="tw" value="${nv(d.tw)}" step="25"/></div>
+          <div class="field"><label>${L('Base tb (mm)', '底板厚 tb (mm)')}</label><input type="number" data-k="tb" value="${nv(d.tb)}" step="25"/></div>
+        </div>
+      </div>
+
+      <div class="input-group-card">
+        <div class="input-group-title">${L('Reinforcement (Each Face, 2 Faces)', '雙面配筋配置 (每面 E.F.)')}</div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Wall Vert Ø (E.F.)', '壁豎筋 Ø (每面)')}</label><select data-k="vertDia">${selectOptions([10,12,16,20,25], d.vertDia, 'T')}</select></div>
+          <div class="field"><label>${L('Vert Spacing (mm)', '豎筋間距 (mm)')}</label><input type="number" data-k="vertSpacing" value="${nv(d.vertSpacing)}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Wall Horiz Ø (E.F.)', '壁水平筋 Ø (每面)')}</label><select data-k="horizDia">${selectOptions([10,12,16,20,25], d.horizDia, 'T')}</select></div>
+          <div class="field"><label>${L('Horiz Spacing (mm)', '水平間距 (mm)')}</label><input type="number" data-k="horizSpacing" value="${nv(d.horizSpacing)}" step="25"/></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>${L('Base Slab Ø (E.F.)', '底板筋 Ø (每面)')}</label><select data-k="baseDia">${selectOptions([10,12,16,20,25], d.baseDia, 'T')}</select></div>
+          <div class="field"><label>${L('Base Spacing (mm)', '底板間距 (mm)')}</label><input type="number" data-k="baseSpacing" value="${nv(d.baseSpacing)}" step="25"/></div>
         </div>
       </div>
     `;
@@ -898,12 +978,23 @@ function validateModuleInputs(mod, d) {
     reqFin('Nsls_kN', 'N_SLS'); reqFin('Mxsls_kNm', 'Mx_SLS'); reqFin('Mysls_kNm', 'My_SLS');
     reqFin('Nuls_kN', 'N_ULS'); reqFin('Mxuls_kNm', 'Mx_ULS'); reqFin('Myuls_kNm', 'My_ULS');
     reqPos('spacingX', 's_x'); reqPos('spacingY', 's_y');
-  } else {
+  } else if (mod === 'stair') {
     reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層'));
     reqPos('hw', 'hw'); reqPos('riser', 'R'); reqPos('going', 'G'); reqPos('nTreads', 'n');
     reqNonNeg('Lland1_m', 'L1'); reqNonNeg('Lland2_m', 'L2');
     reqNonNeg('finishes_kPa', L('Finishes', '飾面恒載')); reqNonNeg('qk_kPa', 'Qk');
     reqPos('spacingMain', 's_main'); reqPos('spacingTop', 's_top'); reqPos('spacingDist', 's_dist');
+  } else {
+    reqPos('fy', 'fy'); reqNonNeg('cover', L('Cover', '保護層')); reqPos('gammaW', 'γw');
+    reqPos('Lx_m', 'Lx'); reqPos('Ly_m', 'Ly'); reqPos('H_m', 'H'); reqPos('Hw_m', 'Hw');
+    reqPos('tw', 'tw'); reqPos('tb', 'tb');
+    reqPos('vertSpacing', 's_v'); reqPos('horizSpacing', 's_h'); reqPos('baseSpacing', 's_b');
+    if (Number.isFinite(d.Hw_m) && Number.isFinite(d.H_m) && d.Hw_m > d.H_m) {
+      errs.push(L('Water depth Hw cannot exceed wall height H', '設計水深 Hw 不可大於池壁高度 H'));
+    }
+    if (Number.isFinite(d.tw) && Number.isFinite(d.cover) && d.tw - d.cover - d.vertDia - d.horizDia / 2 <= 40) {
+      errs.push(L('Wall effective depth dh must be > 40 mm', '池壁有效高度 dh 必須大於 40 mm'));
+    }
   }
   return errs;
 }
@@ -954,7 +1045,8 @@ function recalculateAndRender() {
   else if (mod === 'wall') renderWallResults(d, checkWallCoP2013(d));
   else if (mod === 'punching') renderPunchingResults(d, checkPunchingCoP2013(d));
   else if (mod === 'footing') renderFootingResults(d, checkFootingCoP2013(d));
-  else renderStairResults(d, checkStairCoP2013(d));
+  else if (mod === 'stair') renderStairResults(d, checkStairCoP2013(d));
+  else renderWaterTankResults(d, checkWaterTankCoP2013(d));
 }
 
 function renderBanner(title, res, kpis) {
@@ -1686,6 +1778,104 @@ function renderStairResults(d, res) {
         <tr><td>Bar Spacing (Main / Top / Dist) vs Max Limits</td><td>${dt.spacingMain}/${dt.maxMainSp}, ${dt.spacingTop}/${dt.maxMainSp}, ${dt.spacingDist}/${dt.maxDistSp} mm</td></tr>
       </table>
       ${formulaBlockHtml(fs.detailing)}
+    </div>
+  `;
+}
+
+// -------------------- RC WATER TANK VIEW (HKBD CoP 2013 + BS 8007 CALCULATION SHEET) --------------------
+function renderWaterTankResults(d, res) {
+  const g = res.geometry, ld = res.loading, fl = res.flexure, sh = res.shear, cr = res.cracking, dt = res.detailing, fs = res.formulaSheets;
+  const maxWk = Math.max(cr.vert.wk, cr.horiz.wk).toFixed(3);
+  renderBanner(
+    `${d.ref} — ${g.Lx_m}m × ${g.Ly_m}m × H=${g.H_m}m (tw=${g.tw}mm, ${g.topCond === 'propped' ? 'Roof-Propped' : 'Open-Top'}) C${d.fcu}`,
+    res,
+    [['Capacity', `${g.volume_m3} m³`], ['Max Crack wk', `${maxWk}/${g.wMax_mm.toFixed(2)} mm`], ['Wall Steel (E.F.)', `V:T${d.vertDia}-${d.vertSpacing} / H:T${d.horizDia}-${d.horizSpacing}`]]
+  );
+
+  const summaryBoxes = [
+    ['Storage Volume', g.volume_m3, `m³ (${g.waterWeight_kN} kN)`],
+    ['Aspect Ratio L/H', g.ratioLH, g.topCond === 'propped' ? 'Propped' : 'Open-Top'],
+    ['Hydrostatic p (SLS/ULS)', `${ld.pSls_kPa} / ${ld.pUls_kPa}`, 'kPa'],
+    ['Vert Mv (SLS/ULS)', `${ld.MvGovSls} / ${ld.MvGovUls}`, 'kNm/m'],
+    ['Horiz Mh (SLS/ULS)', `${ld.MhGovSls} / ${ld.MhGovUls}`, 'kNm/m'],
+    ['Ring Tension Th (SLS/ULS)', `${ld.ThSls} / ${ld.ThUls}`, 'kN/m'],
+    ['Eff. Depth dv / dh / db', `${g.dv} / ${g.dh} / ${g.db}`, 'mm'],
+    ['Wall Shear v / vc', `${sh.v} / ${sh.vc}`, 'MPa'],
+    ['Crack wk (V / H)', `${cr.vert.wk} / ${cr.horiz.wk}`, `mm (≤${g.wMax_mm.toFixed(2)})`]
+  ];
+
+  $('overviewGrid').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Water Tank Section &amp; Plan (CAD)</h2><span class="clause-tag">BS 8007 &amp; CoP 2013</span></div>
+      ${renderWaterTankSVG(d, res)}
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">${t('summaryTitle')}</h2><span class="clause-tag">w_max = ${g.wMax_mm.toFixed(2)} mm</span></div>
+      <div class="props-grid">
+        ${summaryBoxes.map(([k, v, u]) => `<div class="prop-box"><div class="prop-name">${k}</div><div class="prop-val">${v} <span class="prop-unit">${u}</span></div></div>`).join('')}
+      </div>
+      <div class="print-only-block" style="margin-top:10px;">
+        <table class="calc-table">
+          <tr><td><strong>Materials &amp; Durability</strong></td><td>C${d.fcu}, fy=${d.fy} MPa, cover=${d.cover} mm, γw=${ld.gammaW} kN/m³, BS 8007 w_max=${g.wMax_mm.toFixed(2)} mm</td></tr>
+          <tr><td><strong>Tank Geometry</strong></td><td>${g.Lx_m}m × ${g.Ly_m}m × H=${g.H_m}m (Hw=${g.Hw_m}m, Vol=${g.volume_m3} m³), tw=${g.tw}mm, tb=${g.tb}mm (${g.topCond})</td></tr>
+          <tr><td><strong>Provided Reinforcement (E.F.)</strong></td><td>Wall Vert: T${d.vertDia}-${d.vertSpacing} (${fl.vert.AsProv}), Wall Horiz: T${d.horizDia}-${d.horizSpacing} (${fl.horiz.AsProv}), Base: T${d.baseDia}-${d.baseSpacing} (${fl.base.AsProv}) mm²/m/face</td></tr>
+        </table>
+      </div>
+    </div>
+  `;
+
+  $('checksGrid').innerHTML = `
+    <div class="check-card full-span">
+      <div class="check-top"><div class="check-title-wrap"><h3>1. Hydrostatic Liquid Pressure &amp; Two-Way Tank Wall Analysis</h3><div class="check-clause">BS 8007 Cl. 2.6.2 (γf = 1.4) &amp; PCA / Reynolds Rectangular Tank Wall Coefficients (L/H = ${g.ratioLH})</div></div><span class="badge badge-info">p_sls = ${ld.pSls_kPa} kPa</span></div>
+      <table class="calc-table">
+        <tr><td>Vertical Wall Moments (Base Fixed / Mid-Height, SLS)</td><td>${ld.MvBaseSls} / ${ld.MvMidSls} kNm/m (αv = ${ld.coeffs.avBase} / ${ld.coeffs.avMid})</td></tr>
+        <tr><td>Horizontal Wall Moments (Corner / Mid-Span, SLS)</td><td>${ld.MhCorSls} / ${ld.MhMidSls} kNm/m (αh = ${ld.coeffs.ahCor} / ${ld.coeffs.ahMid})</td></tr>
+        <tr><td>Direct Ring Tension Th &amp; Base Shear V (SLS / ULS)</td><td>Th = ${ld.ThSls} / <strong>${ld.ThUls} kN/m</strong> · V = ${ld.VbaseSls} / <strong>${ld.VbaseUls} kN/m</strong></td></tr>
+      </table>
+      ${formulaBlockHtml(fs.hydrostatic)}
+    </div>
+
+    <div class="check-card full-span ${fl.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>2. ULS Flexural &amp; Direct Tension Design (Wall &amp; Base Continuity)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.2.4 (As,min Wall = ${fl.AsMinWallFace}, Base = ${fl.AsMinBaseFace} mm²/m/face)</div></div>${badgeHtml(fl.pass)}</div>
+      ${urBarHtml(fl.ur)}
+      <table class="calc-table">
+        <tr><td>Wall Vertical (T${d.vertDia}-${d.vertSpacing} E.F., dv=${g.dv}mm): As,des / As,prov</td><td>${fl.vert.AsDesign} / <strong>${fl.vert.AsProv} mm²/m</strong> (UR = ${fl.vert.ur})</td></tr>
+        <tr><td>Wall Horizontal + Th/2 (T${d.horizDia}-${d.horizSpacing} E.F., dh=${g.dh}mm): As,des / As,prov</td><td>${fl.horiz.AsDesign} / <strong>${fl.horiz.AsProv} mm²/m</strong> (UR = ${fl.horiz.ur})</td></tr>
+        <tr><td>Base Slab Continuity (T${d.baseDia}-${d.baseSpacing} E.F., db=${g.db}mm): As,des / As,prov</td><td>${fl.base.AsDesign} / <strong>${fl.base.AsProv} mm²/m</strong> (UR = ${fl.base.ur})</td></tr>
+        <tr><td>Suggested Economical Bars (Vert / Horiz / Base E.F.)</td><td>${fl.vert.suggested.split(' ')[0]} / ${fl.horiz.suggested.split(' ')[0]} / ${fl.base.suggested.split(' ')[0]}</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.flexure)}
+    </div>
+
+    <div class="check-card full-span ${sh.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>3. ULS Wall Base Shear Check (No Shear Links)</h3><div class="check-clause">HK CoP Concrete 2013 Cl. 6.1.3 &amp; Table 6.3</div></div>${badgeHtml(sh.pass)}</div>
+      ${urBarHtml(sh.ur)}
+      <table class="calc-table">
+        <tr><td>Factored Base Shear Vbase,uls</td><td>${ld.VbaseUls} kN/m (αV = ${ld.coeffs.alphaV})</td></tr>
+        <tr><td>Design Shear Stress v vs Concrete Capacity vc (vmax = ${sh.vMax})</td><td>${sh.v} vs <strong>${sh.vc} N/mm²</strong></td></tr>
+      </table>
+      ${formulaBlockHtml(fs.shear)}
+    </div>
+
+    <div class="check-card full-span ${cr.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>4. SLS Flexural Crack Width Check (Watertightness Control)</h3><div class="check-clause">BS 8007:1987 Appendix B (Eq. B.1–B.3, w_max = ${g.wMax_mm.toFixed(2)} mm, αe = ${cr.vert.alphaE})</div></div>${badgeHtml(cr.pass)}</div>
+      ${urBarHtml(cr.ur)}
+      <table class="calc-table">
+        <tr><td>Vertical Inner Face (Base): fs / acr / wk vs w_max</td><td>${cr.vert.fs} MPa · ${cr.vert.acr} mm → <strong>${cr.vert.wk} mm</strong> (≤ ${g.wMax_mm.toFixed(2)}, UR=${cr.vert.ur})</td></tr>
+        <tr><td>Horizontal Inner Face (Corner + Th): fs / acr / wk vs w_max</td><td>${cr.horiz.fs} MPa · ${cr.horiz.acr} mm → <strong>${cr.horiz.wk} mm</strong> (≤ ${g.wMax_mm.toFixed(2)}, UR=${cr.horiz.ur})</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.cracking)}
+    </div>
+
+    <div class="check-card full-span ${dt.pass ? '' : 'fail-card'}">
+      <div class="check-top"><div class="check-title-wrap"><h3>5. BS 8007 Early Thermal Cracking, Durability &amp; Detailing</h3><div class="check-clause">BS 8007 Cl. 5.3, Table 1 &amp; HK CoP Concrete 2013 Cl. 9.6</div></div>${badgeHtml(dt.pass)}</div>
+      <table class="calc-table">
+        <tr><td>Thermal Min Steel (0.35% Surface Zone): Wall / Base</td><td>${dt.AsMinWallFace} / ${dt.AsMinBaseFace} mm²/m per face</td></tr>
+        <tr><td>Concrete Grade (≥ C35) &amp; Liquid-Face Cover (≥ 40 mm)</td><td>C${d.fcu} · c = ${d.cover} mm</td></tr>
+        <tr><td>Bar Spacing (Vert / Horiz / Base) vs Max Limits</td><td>${d.vertSpacing}/${dt.maxWallSp}, ${d.horizSpacing}/${dt.maxWallSp}, ${d.baseSpacing}/${dt.maxBaseSp} mm</td></tr>
+      </table>
+      ${formulaBlockHtml(fs.detailing)}
+      ${dt.issues.length ? `<div class="calc-note fail">${dt.issues.join(' • ')}</div>` : `<div class="calc-note">Satisfies BS 8007 &amp; HKBD CoP Concrete 2013 watertightness, durability, and early thermal detailing rules. Provide PVC waterbars at all construction/movement joints.</div>`}
     </div>
   `;
 }

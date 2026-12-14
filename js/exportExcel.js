@@ -1578,6 +1578,120 @@ function buildStairWorkbook(d, res, lang, S) {
   return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
 }
 
+// ==================== MODULE 8: RC WATER TANK (HKBD CoP 2013 + BS 8007) ====================
+function buildWaterTankWorkbook(d, res, lang, S) {
+  const sheetNames = lang === 'zh' ? ['水缸設計計算書', '水缸設計匯總表'] : ['Water Tank Calc', 'Tank Schedule'];
+  const ctx = createSheetContext(lang, S, 'RC WATER TANK (CoP 2013 & BS 8007)', '鋼筋混凝土水缸 (CoP 2013 & BS 8007)', d.ref);
+  const { sb, L, passWord, failWord, addStep, addSectionHeader, addStressBlockSteps, addVcSteps, finalizeSummary } = ctx;
+  const g = res.geometry, ld = res.loading, fl = res.flexure, sh = res.shear, cr = res.cracking, dt = res.detailing;
+  const topLabel = d.topCond === 'propped' ? L('Roof-Propped', '有蓋支撐') : L('Open-Top', '開頂懸臂');
+
+  addSectionHeader('SECTION A. DESIGN INPUTS (BLUE CELLS = EDITABLE INPUTS)', 'A. 設計輸入參數 (藍色底格為可編輯輸入)');
+  const rFcu = addStep(L('Concrete Cube Strength (BS 8007 ≥ C35)', '混凝土強度 (BS 8007 ≥ C35)'), 'f_cu', 'Water-retaining concrete', { v: d.fcu, s: S.INP_0 }, 'N/mm²');
+  const rFy = addStep(L('Steel Yield Strength', '鋼筋屈服強度'), 'f_y', 'f_yd = 0.87 × f_y', { v: d.fy, s: S.INP_0 }, 'N/mm²', { f: `0.87*D${sb.nextRowNum()}`, v: 0.87 * d.fy, s: S.NUM1 }, { v: 'f_yd', s: S.TEXT_C });
+  const rCov = addStep(L('Cover c (≥40 mm) & Crack Limit w_max', '保護層 c 與容許裂縫寬度 w_max'), 'c', 'BS 8007 Table 1 (0.20 / 0.10 mm)', { v: d.cover, s: S.INP_0 }, 'mm', { v: d.wMax_mm, s: S.INP_2 }, { v: 'w_max (mm)', s: S.TEXT_C });
+  const rLx = addStep(L('Internal Tank Plan Lx & Ly', '水缸內淨尺寸 Lx 與 Ly'), 'L_x', 'Clear internal plan', { v: d.Lx_m, s: S.INP_2 }, 'm', { v: d.Ly_m, s: S.INP_2 }, { v: 'Ly (Input)', s: S.TEXT_C });
+  const rH = addStep(L('Wall Height H & Water Depth Hw', '池壁高度 H 與設計水深 Hw'), 'H', 'Hw ≤ H', { v: d.H_m, s: S.INP_2 }, 'm', { v: d.Hw_m, s: S.INP_2 }, { v: 'Hw (Input)', s: S.TEXT_C });
+  const rGw = addStep(L('Liquid Unit Weight γw & Load Factor γf', '液體重度 γw 與荷載係數 γf'), 'γ_w', 'BS 8007 Cl. 2.6.2 (γf = 1.4)', { v: d.gammaW, s: S.INP_2 }, 'kN/m³', { v: ld.gammaF, s: S.INP_2 }, { v: 'γ_f (Input)', s: S.TEXT_C });
+  const rTw = addStep(L('Wall Thickness tw & Base Thickness tb', '池壁厚 tw 與底板厚 tb'), 't_w', `Top: ${topLabel}`, { v: d.tw, s: S.INP_0 }, 'mm', { v: d.tb, s: S.INP_0 }, { v: 'tb (Input)', s: S.TEXT_C });
+  const rVert = addStep(L('Wall Vertical Rebar Ø & Spacing (E.F.)', '池壁豎筋直徑與間距 (每面)'), 'Ø_v', 'Outer layer each face', { v: d.vertDia, s: S.INP_0 }, 'mm', { v: d.vertSpacing, s: S.INP_0 }, { v: 's_v (Input)', s: S.TEXT_C });
+  const rHoriz = addStep(L('Wall Horizontal Rebar Ø & Spacing (E.F.)', '池壁水平筋直徑與間距 (每面)'), 'Ø_h', 'Inner layer each face', { v: d.horizDia, s: S.INP_0 }, 'mm', { v: d.horizSpacing, s: S.INP_0 }, { v: 's_h (Input)', s: S.TEXT_C });
+  const rBase = addStep(L('Base Slab Rebar Ø & Spacing (E.F.)', '底板配筋直徑與間距 (每面)'), 'Ø_b', 'Top & bottom each face', { v: d.baseDia, s: S.INP_0 }, 'mm', { v: d.baseSpacing, s: S.INP_0 }, { v: 's_b (Input)', s: S.TEXT_C });
+  const rAv = addStep(L('PCA Vertical Moment Coeffs αv,base / αv,mid', 'PCA 豎向彎矩係數 αv,base / αv,mid'), 'α_v', `${topLabel}, L/H = ${g.ratioLH}`, { v: ld.coeffs.avBase, s: S.INP_4 }, '—', { v: ld.coeffs.avMid, s: S.INP_4 }, { v: 'αv,mid', s: S.TEXT_C });
+  const rAh = addStep(L('PCA Horizontal Moment Coeffs αh,cor / αh,mid', 'PCA 水平彎矩係數 αh,cor / αh,mid'), 'α_h', `${topLabel}, L/H = ${g.ratioLH}`, { v: ld.coeffs.ahCor, s: S.INP_4 }, '—', { v: ld.coeffs.ahMid, s: S.INP_4 }, { v: 'αh,mid', s: S.TEXT_C });
+  const rAsh = addStep(L('PCA Wall Base Shear Coefficient αV', 'PCA 池壁底剪力係數 αV'), 'α_V', 'V_base = α_V · p · Hw', { v: ld.coeffs.alphaV, s: S.INP_3 }, '—');
+
+  sb.addBlankRow(8);
+  addSectionHeader('SECTION B. STEP-BY-STEP CALCULATIONS (100% LIVE EXCEL FORMULAS)', 'B. 逐條詳細規範計算步驟 (100% Excel 實時公式)');
+
+  const { rFcd, rLam, rKp } = addStressBlockSteps(rFcu, d.fcu);
+  const rVol = addStep(L('Effective Hw, Storage Volume & Weight', '有效水深、儲水量與總水重'), 'Vol', '= Lx · Ly · MIN(H, Hw) ; W = Vol · γw', { f: `D${rLx}*F${rLx}*MIN(D${rH},F${rH})`, v: g.volume_m3, s: S.NUM1_BOLD }, 'm³', { f: `D${sb.nextRowNum()}*D${rGw}`, v: g.waterWeight_kN, s: S.NUM0 }, { v: 'W_w (kN)', s: S.TEXT_C });
+  void rVol;
+
+  // 1. HYDROSTATIC PRESSURE & WALL ACTIONS
+  sb.addMergedBanner(`1. ${L('HYDROSTATIC LOADING & TWO-WAY WALL ACTIONS', '靜水壓力與雙向池壁內力')} — BS 8007 Cl. 2.6.2`, S.CHK_HDR, 7, 20);
+  const rPres = addStep(L('Hydrostatic Pressure p_sls & p_uls', '靜水壓力 p_sls 與設計壓力 p_uls'), 'p_sls', '= γw·MIN(H,Hw) ; p_uls = γf·p_sls', { f: `D${rGw}*MIN(D${rH},F${rH})`, v: ld.pSls_kPa, s: S.NUM2_BOLD }, 'kPa', { f: `F${rGw}*D${sb.nextRowNum()}`, v: ld.pUls_kPa, s: S.NUM2_BOLD }, { v: 'p_uls (kPa)', s: S.TEXT_C });
+  const rMv = addStep(L('Governing Vertical Wall Moment Mv (SLS / ULS)', '控制豎向壁彎矩 Mv (SLS / ULS)'), 'M_v,sls', '= MAX(αv,base, αv,mid)·p_sls·Hw² ; ULS = γf·SLS', { f: `MAX(D${rAv},F${rAv})*D${rPres}*MIN(D${rH},F${rH})^2`, v: ld.MvGovSls, s: S.NUM2_BOLD }, 'kNm/m', { f: `F${rGw}*D${sb.nextRowNum()}`, v: ld.MvGovUls, s: S.NUM2_BOLD }, { v: 'Mv,uls', s: S.TEXT_C });
+  const rMh = addStep(L('Governing Horizontal Wall Moment Mh (SLS / ULS)', '控制水平壁彎矩 Mh (SLS / ULS)'), 'M_h,sls', '= MAX(αh,cor, αh,mid)·p_sls·Hw² ; ULS = γf·SLS', { f: `MAX(D${rAh},F${rAh})*D${rPres}*MIN(D${rH},F${rH})^2`, v: ld.MhGovSls, s: S.NUM2_BOLD }, 'kNm/m', { f: `F${rGw}*D${sb.nextRowNum()}`, v: ld.MhGovUls, s: S.NUM2_BOLD }, { v: 'Mh,uls', s: S.TEXT_C });
+  const rTh = addStep(L('Direct Horizontal Ring Tension Th (SLS / ULS)', '池壁直接水平環拉力 Th (SLS / ULS)'), 'T_h,sls', '= 0.25·p_sls·MIN(MIN(Lx,Ly), 2·Hw)', { f: `0.25*D${rPres}*MIN(MIN(D${rLx},F${rLx}),2*MIN(D${rH},F${rH}))`, v: ld.ThSls, s: S.NUM1 }, 'kN/m', { f: `F${rGw}*D${sb.nextRowNum()}`, v: ld.ThUls, s: S.NUM1_BOLD }, { v: 'Th,uls', s: S.TEXT_C });
+  const rVbase = addStep(L('Wall Base Shear Force V_base (SLS / ULS)', '池壁底剪力 V_base (SLS / ULS)'), 'V_sls', '= αV·p_sls·Hw ; V_uls = γf·V_sls', { f: `D${rAsh}*D${rPres}*MIN(D${rH},F${rH})`, v: ld.VbaseSls, s: S.NUM1 }, 'kN/m', { f: `F${rGw}*D${sb.nextRowNum()}`, v: ld.VbaseUls, s: S.NUM1_BOLD }, { v: 'V_uls', s: S.TEXT_C });
+
+  // 2. ULS FLEXURAL & DIRECT TENSION DESIGN
+  sb.addMergedBanner(`2. ${L('ULS FLEXURE & DIRECT TENSION DESIGN', 'ULS 抗彎與直接拉力配筋設計')} — Cl. 6.1.2.4 & BS 8007 Cl. 5.3`, S.CHK_HDR, 7, 20);
+  const rDvh = addStep(L('Wall Effective Depths dv & dh', '池壁有效深度 dv 與 dh'), 'd_v', 'dv = tw − c − Øv/2 ; dh = tw − c − Øv − Øh/2', { f: `MAX(40,D${rTw}-D${rCov}-D${rVert}/2)`, v: g.dv, s: S.NUM1 }, 'mm', { f: `MAX(40,D${rTw}-D${rCov}-D${rVert}-D${rHoriz}/2)`, v: g.dh, s: S.NUM1 }, { v: 'dh (mm)', s: S.TEXT_C });
+  const rDb = addStep(L('Base Slab Effective Depth db & Thermal As,min', '底板有效深度 db 與溫縮最小配筋'), 'd_b', 'db = tb − c − Øb/2 ; As,min,wall = 0.0035·1000·MIN(tw/2,250)', { f: `MAX(40,F${rTw}-D${rCov}-D${rBase}/2)`, v: g.db, s: S.NUM1 }, 'mm', { f: `ROUND(0.0035*1000*MIN(D${rTw}/2,250),0)`, v: fl.AsMinWallFace, s: S.NUM0 }, { v: 'As,min,w', s: S.TEXT_C });
+  const rMinB = addStep(L('Base Slab Thermal Min Steel As,min,base (E.F.)', '底板每面溫縮最小配筋'), 'As,min,b', '= ROUND(0.0035 × 1000 × MIN(tb/2, 250), 0)', { f: `ROUND(0.0035*1000*MIN(F${rTw}/2,250),0)`, v: fl.AsMinBaseFace, s: S.NUM0 }, 'mm²/m');
+
+  // Wall Vertical ULS
+  const rKv = addStep(L('Wall Vertical Factor K_v & Lever Arm z_v', '池壁豎向彎矩係數 Kv 與內力臂 zv'), 'K_v', '= (Mv,uls×10⁶)/(1000·dv²·fcu) ≤ K\'', { f: `(F${rMv}*1000000)/(1000*D${rDvh}^2*D${rFcu})`, v: fl.vert.K, s: S.NUM4 }, '—', { f: `D${rDvh}*MIN(0.95,0.5+SQRT(MAX(0.0001,0.25-MIN(D${sb.nextRowNum()},D${rKp})/(2*D${rLam}*(D${rFcd}/D${rFcu})))))`, v: fl.vert.z, s: S.NUM1 }, { v: 'zv (mm)', s: S.TEXT_C });
+  const rAsV = addStep(L('Wall Vertical As,des vs Provided (E.F.)', '池壁豎筋所需與實配 (每面)'), 'As,v', 'Des = MAX(Mv,uls×10⁶/(fyd·zv), As,min,w) ; Prov = A_bar·1000/sv', { f: `MAX((F${rMv}*1000000)/(F${rFy}*F${rKv}),F${rDb})`, v: fl.vert.AsDesign, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rVert}^2/4)*(1000/F${rVert})`, v: fl.vert.AsProv, s: S.NUM0_BOLD }, { v: 'As,v,prov', s: S.TEXT_C });
+  const rUrV = addStep(L('Wall Vertical Flexure UR', '池壁豎向抗彎應力比'), 'UR_v', '= MAX(IF(Kv>K\',Kv/K\',0), As,des / As,prov)', { f: `MAX(IF(D${rKv}>D${rKp},D${rKv}/D${rKp},0),D${rAsV}/MAX(1,F${rAsV}))`, v: fl.vert.ur, s: urStyle(S, fl.vert.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.vert.pass ? passWord : failWord, s: fl.vert.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  // Wall Horizontal + Ring Tension ULS
+  const rKh = addStep(L('Wall Horizontal Factor K_h & Lever Arm z_h', '池壁水平彎矩係數 Kh 與內力臂 zh'), 'K_h', '= (Mh,uls×10⁶)/(1000·dh²·fcu) ≤ K\'', { f: `(F${rMh}*1000000)/(1000*F${rDvh}^2*D${rFcu})`, v: fl.horiz.K, s: S.NUM4 }, '—', { f: `F${rDvh}*MIN(0.95,0.5+SQRT(MAX(0.0001,0.25-MIN(D${sb.nextRowNum()},D${rKp})/(2*D${rLam}*(D${rFcd}/D${rFcu})))))`, v: fl.horiz.z, s: S.NUM1 }, { v: 'zh (mm)', s: S.TEXT_C });
+  const rAsH = addStep(L('Wall Horizontal As,des (Bend+Th/2) vs Prov', '池壁水平筋所需 (彎+拉) 與實配'), 'As,h', 'Des = MAX(Mh,uls×10⁶/(fyd·zh) + (Th,uls/2)×1000/fyd, As,min,w)', { f: `MAX((F${rMh}*1000000)/(F${rFy}*F${rKh})+((F${rTh}/2)*1000)/F${rFy},F${rDb})`, v: fl.horiz.AsDesign, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rHoriz}^2/4)*(1000/F${rHoriz})`, v: fl.horiz.AsProv, s: S.NUM0_BOLD }, { v: 'As,h,prov', s: S.TEXT_C });
+  const rUrH = addStep(L('Wall Horizontal Combined UR', '池壁水平彎拉應力比'), 'UR_h', '= MAX(IF(Kh>K\',Kh/K\',0), As,h,des / As,h,prov)', { f: `MAX(IF(D${rKh}>D${rKp},D${rKh}/D${rKp},0),D${rAsH}/MAX(1,F${rAsH}))`, v: fl.horiz.ur, s: urStyle(S, fl.horiz.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.horiz.pass ? passWord : failWord, s: fl.horiz.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  // Base Slab Continuity ULS
+  const rKb = addStep(L('Base Continuity M_base,uls & Lever Arm z_b', '底板連續彎矩係數 Kb 與內力臂 zb'), 'K_b', '= (αv,base·p_uls·Hw²×10⁶)/(1000·db²·fcu)', { f: `(D${rAv}*F${rPres}*MIN(D${rH},F${rH})^2*1000000)/(1000*D${rDb}^2*D${rFcu})`, v: fl.base.K, s: S.NUM4 }, '—', { f: `D${rDb}*MIN(0.95,0.5+SQRT(MAX(0.0001,0.25-MIN(D${sb.nextRowNum()},D${rKp})/(2*D${rLam}*(D${rFcd}/D${rFcu})))))`, v: fl.base.z, s: S.NUM1 }, { v: 'zb (mm)', s: S.TEXT_C });
+  const rAsB = addStep(L('Base Slab As,des vs Provided (E.F.)', '底板配筋所需與實配 (每面)'), 'As,b', 'Des = MAX(M_base,uls×10⁶/(fyd·zb), As,min,b)', { f: `MAX((D${rAv}*F${rPres}*MIN(D${rH},F${rH})^2*1000000)/(F${rFy}*F${rKb}),D${rMinB})`, v: fl.base.AsDesign, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rBase}^2/4)*(1000/F${rBase})`, v: fl.base.AsProv, s: S.NUM0_BOLD }, { v: 'As,b,prov', s: S.TEXT_C });
+  const rUrB = addStep(L('Base Slab Continuity Flexure UR', '底板連續抗彎應力比'), 'UR_b', '= MAX(IF(Kb>K\',Kb/K\',0), As,b,des / As,b,prov)', { f: `MAX(IF(D${rKb}>D${rKp},D${rKb}/D${rKp},0),D${rAsB}/MAX(1,F${rAsB}))`, v: fl.base.ur, s: urStyle(S, fl.base.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.base.pass ? passWord : failWord, s: fl.base.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+  const rUrFlex = addStep(L('Governing ULS Flexure UR (Wall & Base)', '控制 ULS 抗彎應力比'), 'UR_M', '= MAX(UR_v, UR_h, UR_b)', { f: `MAX(D${rUrV},D${rUrH},D${rUrB})`, v: fl.ur, s: urStyle(S, fl.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.pass ? passWord : failWord, s: fl.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  // 3. ULS WALL BASE SHEAR
+  sb.addMergedBanner(`3. ${L('ULS WALL BASE SHEAR CHECK (NO LINKS)', 'ULS 池壁底無箍筋抗剪驗算')} — Table 6.3`, S.CHK_HDR, 7, 20);
+  const rVw = addStep(L('Wall Base Shear Stress v vs vmax', '池壁底剪應力 v 與限值 vmax'), 'v', '= (V_uls × 1000) / (1000 · dv)', { f: `(F${rVbase}*1000)/(1000*D${rDvh})`, v: sh.v, s: S.NUM3_BOLD }, 'N/mm²', { f: `MIN(0.8*SQRT(D${rFcu}),7)`, v: sh.vMax, s: S.NUM2 }, { v: 'v_max', s: S.TEXT_C });
+  const { rVc } = addVcSteps('Wall', `F${rAsV}`, '1000', `D${rDvh}`, rFcu, { rhoPct: Math.max(0.15, Math.min(3, (100 * fl.vert.AsProv) / (1000 * g.dv))), depthFactor: Math.max(0.67, Math.pow(400 / Math.max(50, g.dv), 0.25)), fcuFactor: Math.pow(Math.min(40, Math.max(25, d.fcu)) / 25, 1 / 3), vc: sh.vc });
+  const rUrShear = addStep(L('Wall Base Shear Utilization Ratio', '池壁抗剪應力比'), 'UR_V', '= MAX(v / vmax, v / vc)', { f: `MAX(D${rVw}/F${rVw},D${rVw}/MAX(0.05,D${rVc}))`, v: sh.ur, s: urStyle(S, sh.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: sh.pass ? passWord : failWord, s: sh.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  // 4. SLS FLEXURAL CRACK WIDTH CHECK (BS 8007 APPENDIX B)
+  sb.addMergedBanner(`4. ${L('SLS FLEXURAL CRACK WIDTH CHECK (WATERTIGHTNESS)', 'SLS 儲水結構裂縫寬度驗算')} — BS 8007 Appendix B`, S.CHK_HDR, 7, 20);
+  const rAe = addStep(L('Long-Term Modular Ratio αe = 2·Es / Ec', '長期彈性模量比 αe (考慮徐變)'), 'α_e', 'Ec = 3.46·√fcu + 3.21 GPa ; αe = 400 / Ec', { f: `400/(3.46*SQRT(MAX(25,D${rFcu}))+3.21)`, v: cr.vert.alphaE, s: S.NUM2 }, '—', { f: `3.46*SQRT(MAX(25,D${rFcu}))+3.21`, v: cr.vert.Ec_GPa, s: S.NUM2 }, { v: 'Ec (GPa)', s: S.TEXT_C });
+
+  // Vertical Crack Width
+  const rXev = addStep(L('Vertical Cracked Neutral Axis xe,v & Stress fs,v', '豎向開裂中和軸 xe,v 與鋼筋應力 fs,v'), 'x_e,v', 'xe = d·(-αe·ρ + √((αe·ρ)² + 2αe·ρ)) ; fs = M_sls/(As·(d−xe/3))', { f: `MIN(D${rTw}*0.9,MAX(5,D${rDvh}*(-D${rAe}*(F${rAsV}/(1000*D${rDvh}))+SQRT((D${rAe}*(F${rAsV}/(1000*D${rDvh})))^2+2*D${rAe}*(F${rAsV}/(1000*D${rDvh}))))))`, v: cr.vert.xe, s: S.NUM1 }, 'mm', { f: `(D${rMv}*1000000)/(MAX(1,F${rAsV})*MAX(10,D${rDvh}-D${sb.nextRowNum()}/3))`, v: cr.vert.fs, s: S.NUM1 }, { v: 'fs,v (MPa)', s: S.TEXT_C });
+  const rEpsV = addStep(L('Vertical Surface Strain εm,v & Distance acr,v', '豎向表面平均應變 εm,v 與距離 acr,v'), 'ε_m,v', 'εm = MAX(0, ε1 − ε2) ; acr = √((sv/2)²+(c+Øv/2)²) − Øv/2', { f: `MAX(0,(F${rXev}/200000)*((D${rTw}-D${rXev})/MAX(10,D${rDvh}-D${rXev}))-(1000*(D${rTw}-D${rXev})^2)/(IF(F${rCov}<=0.12,1.5,3)*200000*MAX(1,F${rAsV})*MAX(10,D${rDvh}-D${rXev})))`, v: cr.vert.epsM / 1e6, s: S.NUM4 }, '—', { f: `MAX(D${rCov},SQRT((F${rVert}/2)^2+(D${rCov}+D${rVert}/2)^2)-D${rVert}/2)`, v: cr.vert.acr, s: S.NUM1 }, { v: 'acr,v (mm)', s: S.TEXT_C });
+  const rWkV = addStep(L('Vertical Surface Crack Width wk,v vs w_max', '豎向表面裂縫寬度 wk,v'), 'w_k,v', '= 3·acr·εm / [1 + 2·(acr − c)/(tw − xe)] ≤ w_max', { f: `(3*F${rEpsV}*D${rEpsV})/(1+(2*(F${rEpsV}-D${rCov}))/MAX(10,D${rTw}-D${rXev}))`, v: cr.vert.wk, s: S.NUM3_BOLD }, 'mm', { f: `F${rCov}`, v: g.wMax_mm, s: S.NUM2 }, { v: 'w_max', s: S.TEXT_C });
+
+  // Horizontal Crack Width (+ Direct Tension Th/2)
+  const rXeh = addStep(L('Horizontal Cracked Neutral Axis xe,h & Stress fs,h', '水平開裂中和軸 xe,h 與應力 fs,h (含拉力)'), 'x_e,h', 'fs,h = Mh,sls/(As·(dh−xe/3)) + (Th,sls/2)/As', { f: `MIN(D${rTw}*0.9,MAX(5,F${rDvh}*(-D${rAe}*(F${rAsH}/(1000*F${rDvh}))+SQRT((D${rAe}*(F${rAsH}/(1000*F${rDvh})))^2+2*D${rAe}*(F${rAsH}/(1000*F${rDvh}))))))`, v: cr.horiz.xe, s: S.NUM1 }, 'mm', { f: `(D${rMh}*1000000)/(MAX(1,F${rAsH})*MAX(10,F${rDvh}-D${sb.nextRowNum()}/3))+((D${rTh}/2)*1000)/MAX(1,F${rAsH})`, v: cr.horiz.fs, s: S.NUM1 }, { v: 'fs,h (MPa)', s: S.TEXT_C });
+  const rEpsH = addStep(L('Horizontal Surface Strain εm,h & Distance acr,h', '水平表面平均應變 εm,h 與距離 acr,h'), 'ε_m,h', 'c_h = c + Øv ; acr,h = √((sh/2)²+(c_h+Øh/2)²) − Øh/2', { f: `MAX(0,(F${rXeh}/200000)*((D${rTw}-D${rXeh})/MAX(10,F${rDvh}-D${rXeh}))-(1000*(D${rTw}-D${rXeh})^2)/(IF(F${rCov}<=0.12,1.5,3)*200000*MAX(1,F${rAsH})*MAX(10,F${rDvh}-D${rXeh})))`, v: cr.horiz.epsM / 1e6, s: S.NUM4 }, '—', { f: `MAX(D${rCov}+D${rVert},SQRT((F${rHoriz}/2)^2+(D${rCov}+D${rVert}+D${rHoriz}/2)^2)-D${rHoriz}/2)`, v: cr.horiz.acr, s: S.NUM1 }, { v: 'acr,h (mm)', s: S.TEXT_C });
+  const rWkH = addStep(L('Horizontal Surface Crack Width wk,h vs w_max', '水平表面裂縫寬度 wk,h'), 'w_k,h', '= 3·acr,h·εm,h / [1 + 2·(acr,h − c_h)/(tw − xe,h)] ≤ w_max', { f: `(3*F${rEpsH}*D${rEpsH})/(1+(2*(F${rEpsH}-(D${rCov}+D${rVert})))/MAX(10,D${rTw}-D${rXeh}))`, v: cr.horiz.wk, s: S.NUM3_BOLD }, 'mm', { f: `F${rCov}`, v: g.wMax_mm, s: S.NUM2 }, { v: 'w_max', s: S.TEXT_C });
+
+  const rUrCrack = addStep(L('SLS Crack Width & Service Stress UR', 'SLS 裂縫寬度與應力應力比'), 'UR_wk', '= MAX(wk,v/w_max, wk,h/w_max, fs,v/(0.8fy), fs,h/(0.8fy))', { f: `MAX(D${rWkV}/MAX(0.05,F${rCov}),D${rWkH}/MAX(0.05,F${rCov}),F${rXev}/(0.8*D${rFy}),F${rXeh}/(0.8*D${rFy}))`, v: cr.ur, s: urStyle(S, cr.ur) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: cr.pass ? passWord : failWord, s: cr.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  // 5. BS 8007 DURABILITY & THERMAL DETAILING
+  sb.addMergedBanner(`5. ${L('BS 8007 EARLY THERMAL & DURABILITY DETAILING', 'BS 8007 早期溫縮與耐久性構造檢核')} — Cl. 5.3 & Table 1`, S.CHK_HDR, 7, 20);
+  const rUrDet = addStep(L('BS 8007 Thermal Min, Cover, Grade & Spacing UR', 'BS 8007 構造與耐久限值應力比'), 'UR_det', 'fcu≥35, c≥40, tw/tb≥200, As≥As,min, s≤MIN(300,t)', { f: `IF(AND(D${rFcu}>=35,D${rCov}>=40,D${rTw}>=200,F${rTw}>=200,F${rVert}<=MIN(300,D${rTw}),F${rHoriz}<=MIN(300,D${rTw}),F${rBase}<=MIN(300,F${rTw}),F${rAsV}>=F${rDb},F${rAsH}>=F${rDb},F${rAsB}>=D${rMinB}),MIN(0.95,MAX(F${rVert}/MIN(300,D${rTw}),F${rHoriz}/MIN(300,D${rTw}),F${rBase}/MIN(300,F${rTw}))),1.05)`, v: dt.ur, s: dt.pass ? S.UR_PASS : S.UR_FAIL }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: dt.pass ? passWord : failWord, s: dt.pass ? S.BADGE_PASS : S.BADGE_FAIL });
+
+  const { rRef, rTotal } = finalizeSummary([
+    { name: L('ULS Flexure (Wall & Base)', 'ULS 池壁與底板抗彎'), sym: 'UR_M', clause: 'Cl. 6.1.2.4', ref: `D${rUrFlex}`, val: fl.ur, pass: fl.pass },
+    { name: L('ULS Wall Base Shear', 'ULS 池壁底抗剪'), sym: 'UR_V', clause: 'Table 6.3', ref: `D${rUrShear}`, val: sh.ur, pass: sh.pass },
+    { name: L(`SLS Crack Width (≤${g.wMax_mm.toFixed(2)}mm)`, `SLS 裂縫寬度 (≤${g.wMax_mm.toFixed(2)}mm)`), sym: 'UR_wk', clause: 'BS 8007 App. B', ref: `D${rUrCrack}`, val: cr.ur, pass: cr.pass },
+    { name: L('BS 8007 Thermal & Detailing', 'BS 8007 溫縮與構造'), sym: 'UR_det', clause: 'BS 8007 Cl. 5.3', ref: `D${rUrDet}`, val: dt.ur, pass: dt.pass }
+  ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
+
+  const sheet2Xml = buildScheduleSheet(
+    sheetNames[0],
+    ['Ref', 'Lx×Ly (m)', 'Hw (m)', 'tw (mm)', 'fcu', 'Mv,uls', 'Th,uls', 'wk,v (mm)', 'wk,h (mm)', 'Max UR', 'Status'],
+    sh1 => [
+      { f: `${sh1}!B${rRef}`, t: 'str', v: d.ref, s: S.TEXT_BOLD },
+      { f: `${sh1}!D${rLx}&"x"&${sh1}!F${rLx}`, t: 'str', v: `${d.Lx_m}x${d.Ly_m}`, s: S.TEXT_C },
+      { f: `${sh1}!F${rH}`, v: d.Hw_m, s: S.NUM2 },
+      { f: `${sh1}!D${rTw}`, v: d.tw, s: S.NUM0 },
+      { f: `${sh1}!D${rFcu}`, v: d.fcu, s: S.NUM0 },
+      { f: `${sh1}!F${rMv}`, v: ld.MvGovUls, s: S.NUM2 },
+      { f: `${sh1}!F${rTh}`, v: ld.ThUls, s: S.NUM1 },
+      { f: `${sh1}!D${rWkV}`, v: cr.vert.wk, s: S.NUM3 },
+      { f: `${sh1}!D${rWkH}`, v: cr.horiz.wk, s: S.NUM3 },
+      { f: `${sh1}!D${rTotal}`, v: res.summary.maxUR, s: urStyle(S, res.summary.maxUR) },
+      { f: `IF(J3<=1,"${passWord}","${failWord}")`, t: 'str', v: res.summary.pass ? passWord : failWord, s: res.summary.pass ? S.BADGE_PASS : S.BADGE_FAIL }
+    ], lang, S
+  );
+
+  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+}
+
 // ==================== WORKBOOK PACKAGING ====================
 export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
   const { S, stylesXml } = buildStylesRegistry();
@@ -1589,7 +1703,8 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
   else if (moduleName === 'wall') built = buildWallWorkbook(inputs, result, lang, S);
   else if (moduleName === 'punching') built = buildPunchingWorkbook(inputs, result, lang, S);
   else if (moduleName === 'footing') built = buildFootingWorkbook(inputs, result, lang, S);
-  else built = buildStairWorkbook(inputs, result, lang, S);
+  else if (moduleName === 'stair') built = buildStairWorkbook(inputs, result, lang, S);
+  else built = buildWaterTankWorkbook(inputs, result, lang, S);
 
   const { sheetNames, sheetsXml } = built;
 

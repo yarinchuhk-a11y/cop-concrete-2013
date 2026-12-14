@@ -8,9 +8,10 @@ import { checkWallCoP2013 } from './js/wallEngine.js';
 import { checkPunchingCoP2013 } from './js/punchingEngine.js';
 import { checkFootingCoP2013 } from './js/footingEngine.js';
 import { checkStairCoP2013 } from './js/stairEngine.js';
+import { checkWaterTankCoP2013 } from './js/waterTankEngine.js';
 import {
   renderBeamSVG, renderSlabSVG, renderColumnSVG, renderCircularColumnSVG, renderWallSVG,
-  renderNMChartSVG, renderPunchingSVG, renderFootingSVG, renderStairSVG
+  renderNMChartSVG, renderPunchingSVG, renderFootingSVG, renderStairSVG, renderWaterTankSVG
 } from './js/rcSvg.js';
 import { I18N } from './js/i18n.js';
 import { buildConcreteCalcXlsx } from './js/exportExcel.js';
@@ -213,6 +214,32 @@ assert(!renderStairSVG(stairNoLandIn, checkStairCoP2013(stairNoLandIn)).includes
 const stairNoBonus = checkStairCoP2013({ ...stair1In, Lland1_m: 1.2, Lland2_m: 1.2 }); // 2.5 / 4.9 = 51.0% < 60%
 assert(stairNoBonus.deflection.stairBonus === 1.0, `Staircase flight ${stairNoBonus.geometry.flightPct}% < 60% gets 1.0 bonus`);
 
+// 9B. RC WATER TANK TESTS (HK CoP 2013 + BS 8007:1987 — Propped, Open-Top, 0.10mm Crack, Durability)
+const tank1In = { fcu: 40, fy: 500, cover: 45, topCond: 'propped', wMax_mm: 0.20, Lx_m: 6.0, Ly_m: 4.0, H_m: 3.0, Hw_m: 2.8, gammaW: 10.0, tw: 300, tb: 350, vertDia: 16, vertSpacing: 150, horizDia: 12, horizSpacing: 150, baseDia: 16, baseSpacing: 150 };
+const tank1 = checkWaterTankCoP2013(tank1In);
+approx(tank1.geometry.volume_m3, 67.2, 0.2, 'Water Tank volume = 6*4*2.8 = 67.2 m3');
+approx(tank1.loading.pSls_kPa, 28.0, 0.2, 'Water Tank p_sls = 28.0 kPa');
+approx(tank1.loading.pUls_kPa, 39.2, 0.2, 'Water Tank p_uls = 1.4*28.0 = 39.2 kPa');
+approx(tank1.loading.MvGovSls, 13.17, 0.5, 'Water Tank propped L/H=2.0 Mv,sls = 0.060*28*2.8^2 = 13.17 kNm/m');
+approx(tank1.loading.ThSls, 28.0, 0.2, 'Water Tank direct ring tension Th,sls = 0.25*28*4.0 = 28.0 kN/m');
+approx(tank1.flexure.AsMinWallFace, 525, 0.5, 'BS 8007 wall thermal min As = 0.35%*1000*150 = 525 mm2/m/face');
+assert(tank1.cracking.pass === true && tank1.cracking.vert.wk <= 0.20 && tank1.cracking.horiz.wk <= 0.20, `Propped roof water tank passes 0.20mm crack check (wk=${tank1.cracking.vert.wk}/${tank1.cracking.horiz.wk}mm)`);
+assert(tank1.summary.pass === true, `Roof F.S. & Potable Water Tank passes (UR=${tank1.summary.maxUR})`);
+assert(!renderWaterTankSVG(tank1In, tank1).includes('NaN'), 'Propped Water Tank CAD SVG valid');
+
+const tank2In = { fcu: 40, fy: 500, cover: 45, topCond: 'open', wMax_mm: 0.20, Lx_m: 5.0, Ly_m: 3.5, H_m: 2.6, Hw_m: 2.4, gammaW: 10.0, tw: 300, tb: 350, vertDia: 16, vertSpacing: 125, horizDia: 16, horizSpacing: 150, baseDia: 16, baseSpacing: 125 };
+const tank2 = checkWaterTankCoP2013(tank2In);
+assert(tank2.summary.pass === true, `Open-top water tank passes (UR=${tank2.summary.maxUR})`);
+assert(!renderWaterTankSVG(tank2In, tank2).includes('NaN'), 'Open-Top Water Tank CAD SVG valid');
+
+const tank3In = { fcu: 45, fy: 500, cover: 50, topCond: 'propped', wMax_mm: 0.10, Lx_m: 8.0, Ly_m: 5.0, H_m: 4.2, Hw_m: 4.0, gammaW: 10.0, tw: 400, tb: 450, vertDia: 20, vertSpacing: 125, horizDia: 16, horizSpacing: 125, baseDia: 20, baseSpacing: 125 };
+const tank3 = checkWaterTankCoP2013(tank3In);
+assert(tank3.cracking.pass === true && tank3.cracking.vert.wk <= 0.10 && tank3.cracking.horiz.wk <= 0.10, `Deep sprinkler tank passes strict 0.10mm BS 8007 crack check (wk=${tank3.cracking.vert.wk}/${tank3.cracking.horiz.wk}mm)`);
+assert(tank3.summary.pass === true, `Deep 4m sprinkler water tank passes (UR=${tank3.summary.maxUR})`);
+
+const tankLowDur = checkWaterTankCoP2013({ ...tank1In, fcu: 30, cover: 30 });
+assert(tankLowDur.detailing.pass === false && tankLowDur.detailing.issues.length >= 2, 'BS 8007 rejects C30 concrete & <40mm cover in water tank');
+
 // 10. Formula Sheets Verification across all 7 Modules (No NaN/undefined in symbolic or substituted strings)
 function verifyFormulaSheets(res, expectedKeys, label) {
   assert(res.formulaSheets && typeof res.formulaSheets === 'object', `${label} has formulaSheets`);
@@ -247,6 +274,8 @@ verifyFormulaSheets(punch1, ['face', 'perimeter1'], 'Punch1 (No links)');
 verifyFormulaSheets(punch2, ['face', 'perimeter1'], 'Punch2 (With links)');
 verifyFormulaSheets(ftg1, ['bearing', 'flexure', 'oneWayShear', 'punching', 'detailing'], 'Ftg1');
 verifyFormulaSheets(stair1, ['loading', 'analysis', 'flexure', 'shear', 'deflection', 'detailing'], 'Stair1');
+verifyFormulaSheets(tank1, ['hydrostatic', 'flexure', 'shear', 'cracking', 'detailing'], 'Tank1 (Propped)');
+verifyFormulaSheets(tank2, ['hydrostatic', 'flexure', 'shear', 'cracking', 'detailing'], 'Tank2 (Open)');
 
 // 11. RC BEAM TORSION BENCHMARK (HK CoP Concrete 2013 Cl. 6.3, Tables 6.17 & 6.18)
 // Hand calc: bw=400, h=700, c=35, linkDia=12, fcu=40, fy=500, fyv=500, T=55 kNm:
@@ -285,7 +314,9 @@ const excelModules = [
   ['wall', wall1In, wall1, 'zh', 400],
   ['punching', punch2In, punch2, 'en', 55],
   ['footing', ftgEccIn, ftgEcc, 'en', 95],
-  ['stair', stair1In, stair1, 'zh', 80]
+  ['stair', stair1In, stair1, 'zh', 80],
+  ['tank', tank1In, tank1, 'en', 75],
+  ['tank', tank3In, tank3, 'zh', 75]
 ];
 for (const [mod, inp, res, lang, minFormulas] of excelModules) {
   const { bytes, filename, sheetNames } = buildConcreteCalcXlsx(mod, { ref: `${mod.toUpperCase()}-1`, ...inp }, res, lang);
@@ -314,3 +345,4 @@ print(`Wall1:  UR=${wall1.summary.maxUR} (Min=${wall1.inPlane.Min_kNm}/${wall1.i
 print(`Punch2: UR=${punch2.summary.maxUR} (v1=${punch2.perimeter1.v1}/${punch2.perimeter1.vc} MPa, ${punch2.perimeter1.totalReinforcedPerimeters} rings)`);
 print(`Ftg1:   UR=${ftg1.summary.maxUR} (qmax=${ftg1.bearing.qMax_sls}/${ftg1.bearing.qAllow_kPa} kPa, v1=${ftg1.punching.v1}/${ftg1.punching.vcPunch})`);
 print(`Stair1: UR=${stair1.summary.maxUR} (M=${stair1.loading.Mdes_kNm_m} kNm/m, L/d=${stair1.deflection.actualSpanDepth}/${stair1.deflection.allowSpanDepth})`);
+print(`Tank1:  UR=${tank1.summary.maxUR} (Vol=${tank1.geometry.volume_m3}m³, wk=${tank1.cracking.vert.wk}/${tank1.cracking.horiz.wk}mm)`);
