@@ -201,9 +201,13 @@ assert(stair1.summary.pass === true, `HK Escape Stair passes (UR=${stair1.summar
 assert(!renderStairSVG(stair1In, stair1).includes('NaN'), 'Staircase CAD SVG valid');
 
 // Continuous flight checks support top hogging moment Msup = 0.80 * Mss
-const stairCont = checkStairCoP2013({ ...stair1In, support: 'continuous', hw: 175, nTreads: 9, Lland1_m: 0.9, Lland2_m: 0.9, qk_kPa: 3.0, diaMain: 12, spacingMain: 125, diaTop: 12, spacingTop: 125 });
+const stairContIn = { ...stair1In, support: 'continuous', hw: 175, nTreads: 9, Lland1_m: 0.9, Lland2_m: 0.9, qk_kPa: 3.0, diaMain: 12, spacingMain: 125, diaTop: 12, spacingTop: 125 };
+const stairCont = checkStairCoP2013(stairContIn);
 assert(stairCont.loading.Msup_kNm_m > 0 && stairCont.flexure.AsDesignTop >= stairCont.flexure.AsMin, `Continuous flight computes support hogging Msup=${stairCont.loading.Msup_kNm_m} kNm/m`);
 assert(stairCont.summary.pass === true, `Continuous domestic stair passes (UR=${stairCont.summary.maxUR})`);
+assert(!renderStairSVG(stairContIn, stairCont).includes('NaN'), 'Continuous thin-waist Staircase CAD SVG valid');
+const stairNoLandIn = { ...stair1In, Lland1_m: 0, Lland2_m: 0 };
+assert(!renderStairSVG(stairNoLandIn, checkStairCoP2013(stairNoLandIn)).includes('NaN'), 'Zero-landing Staircase CAD SVG valid');
 
 // Verify flight < 60% does NOT receive +15% bonus
 const stairNoBonus = checkStairCoP2013({ ...stair1In, Lland1_m: 1.2, Lland2_m: 1.2 }); // 2.5 / 4.9 = 51.0% < 60%

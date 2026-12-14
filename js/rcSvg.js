@@ -504,15 +504,18 @@ export function renderStairSVG(inputs, res) {
 
   const x0 = (W - totalL * scale) / 2;
   const yBotBase = H - padB;
-  const tPx = Math.max(9, (g.hw / 1000) * scale);
-  const wVert = tPx / Math.cos((g.slopeDeg * Math.PI) / 180);
+  const tPx = Math.max(10, (g.hw / 1000) * scale);
+  const slopeRad = (g.slopeDeg * Math.PI) / 180;
+  const cosT = Math.max(0.4, Math.cos(slopeRad));
+  const tanT = Math.max(0.15, Math.tan(slopeRad));
+  const wVert = tPx / cosT;
 
   const x1 = x0 + g.Lland1_m * scale;
   const x2 = x1 + g.Lflight_m * scale;
   const x3 = x2 + g.Lland2_m * scale;
   const yTopBase = yBotBase - g.Hflight_m * scale;
 
-  // Build stepped top profile path
+  // Build stepped top profile path (inner corners of steps lie on exact slope tanT = R/G)
   const pts = [`${x0.toFixed(1)},${(yBotBase - tPx).toFixed(1)}`, `${x1.toFixed(1)},${(yBotBase - tPx).toFixed(1)}`];
   const nSteps = Math.max(2, g.nTreads);
   const stepW = (x2 - x1) / nSteps;
@@ -526,22 +529,87 @@ export function renderStairSVG(inputs, res) {
   }
   pts.push(`${x2.toFixed(1)},${(yTopBase - tPx).toFixed(1)}`);
   pts.push(`${x3.toFixed(1)},${(yTopBase - tPx).toFixed(1)}`);
+
+  // True parallel waist soffit intersections with bottom & top landing soffits (uniform waist thickness hw)
+  const x1SofRaw = x1 + (wVert - tPx) / tanT;
+  const x2SofRaw = x2 + (wVert - tPx + stepH) / tanT;
+  const x1Sof = Math.min(x2 - 4, Math.max(x0 + 4, x1SofRaw));
+  const x2Sof = Math.min(x3 - 6, Math.max(x1Sof + 14, x2SofRaw));
+
   // Soffit return path
   pts.push(`${x3.toFixed(1)},${yTopBase.toFixed(1)}`);
-  pts.push(`${x2.toFixed(1)},${yTopBase.toFixed(1)}`);
-  pts.push(`${x1.toFixed(1)},${yBotBase.toFixed(1)}`);
+  pts.push(`${x2Sof.toFixed(1)},${yTopBase.toFixed(1)}`);
+  pts.push(`${x1Sof.toFixed(1)},${yBotBase.toFixed(1)}`);
   pts.push(`${x0.toFixed(1)},${yBotBase.toFixed(1)}`);
 
-  // Main bottom longitudinal reinforcement + crossed throat bars + top support bars
-  const rebOff = Math.max(3, tPx * 0.25);
-  const topOff = Math.max(2.5, tPx * 0.22);
-  const crossExt = Math.min(18, (x2 - x1) * 0.16);
+  // Exact structural rebar geometry (strictly inside concrete cover at all sections):
+  //   Flight soffit line:  ySof(x) = yBotBase - (x - x1Sof) * slopeM
+  //   Flight bot bar line: yBotBar(x) = ySof(x) - cPx / cosEff
+  //   Flight top bar line: yTopBar(x) = ySof(x) - (tPx - cPx) / cosEff  (strictly below step throats!)
+  const slopeM = (yBotBase - yTopBase) / Math.max(1, x2Sof - x1Sof);
+  const cosEff = 1 / Math.sqrt(1 + slopeM * slopeM);
+  const cPx = Math.max(2.4, Math.min(tPx * 0.24, (g.cover / Math.max(80, g.hw)) * tPx * 1.4));
+  const ySof = x => yBotBase - (x - x1Sof) * slopeM;
+  const yBotBar = x => ySof(x) - cPx / cosEff;
+  const yTopBar = x => ySof(x) - (tPx - cPx) / cosEff;
+
+  // 1. Main Bottom Tension Bar (Red):
+  //    Landing 1 soffit -> bends continuously at bottom junction (pushes into core) ->
+  //    runs parallel along flight soffit -> crosses straight through top re-entrant soffit corner
+  //    into Landing 2 top compression zone (HKBD / BS 8110 re-entrant corner detailing!)
+  const yL1Bot = yBotBase - cPx;
+  const yL2Top = yTopBase - tPx + cPx;
+  const xBend1 = Math.max(x0 + 5, Math.min(x2Sof - 4, x1Sof - (cPx * (1 / cosEff - 1)) / slopeM));
+  const xTopAnchStart = Math.min(x3 - 8, Math.max(x2Sof + 2, x1Sof + (yBotBase - yL2Top - cPx / cosEff) / slopeM));
+  const xTopAnchEnd = Math.min(x3 - 4, xTopAnchStart + Math.max(14, (x3 - x2) * 0.45));
+
+  const mainBotPath = [
+    `${(x0 + 4).toFixed(1)},${yL1Bot.toFixed(1)}`,
+    `${xBend1.toFixed(1)},${yL1Bot.toFixed(1)}`,
+    `${xTopAnchStart.toFixed(1)},${yL2Top.toFixed(1)}`,
+    `${xTopAnchEnd.toFixed(1)},${yL2Top.toFixed(1)}`
+  ].join(' ');
+
+  // 2. Top Landing Bottom Bar (Red):
+  //    Runs along Landing 2 soffit, crosses straight left through top re-entrant soffit corner
+  //    into flight top waist compression zone and anchors along throat (strictly inside concrete)
+  const yL2Bot = yTopBase - cPx;
+  const xCrossWaist = Math.max(x1Sof + 6, Math.min(x2Sof - 4, x1Sof + (yBotBase - yL2Bot - (tPx - cPx) / cosEff) / slopeM));
+  const xCrossTail = Math.max(x1Sof + 4, xCrossWaist - Math.min(18, (x2 - x1) * 0.14));
+
+  const topLandBotPath = [
+    `${(x3 - 4).toFixed(1)},${yL2Bot.toFixed(1)}`,
+    `${xCrossWaist.toFixed(1)},${yL2Bot.toFixed(1)}`,
+    `${xCrossTail.toFixed(1)},${yTopBar(xCrossTail).toFixed(1)}`
+  ].join(' ');
+
+  // 3. Support Top Hogging / Anti-Crack Bars (Green dashed):
+  //    Left support (R1): runs along Landing 1 top face, bends up-right along flight waist top
+  const yL1Top = yBotBase - tPx + cPx;
+  const xHog1Bend = Math.max(x0 + 6, Math.min(x2Sof - 8, x1Sof + (yBotBase - yL1Top - (tPx - cPx) / cosEff) / slopeM));
+  const xHog1End = Math.min(x2 - 6, xHog1Bend + Math.max(18, (x2 - x1) * 0.22));
+  const topHog1Path = [
+    `${(x0 + 4).toFixed(1)},${yL1Top.toFixed(1)}`,
+    `${xHog1Bend.toFixed(1)},${yL1Top.toFixed(1)}`,
+    `${xHog1End.toFixed(1)},${yTopBar(xHog1End).toFixed(1)}`
+  ].join(' ');
+
+  //    Right support (R2): runs along Landing 2 top face (slightly below anchored red bar),
+  //    bends down-left strictly inside concrete along flight waist top (never pokes outside steps!)
+  const yL2TopHog = yL2Top + 1.6;
+  const xHog2Bend = Math.max(x2 + 2, Math.min(x3 - 6, x1Sof + (yBotBase - yL2TopHog - (tPx - cPx) / cosEff) / slopeM));
+  const xHog2End = Math.max(x1 + 6, xHog2Bend - Math.max(18, (x2 - x1) * 0.24));
+  const topHog2Path = [
+    `${(x3 - 4).toFixed(1)},${yL2TopHog.toFixed(1)}`,
+    `${xHog2Bend.toFixed(1)},${yL2TopHog.toFixed(1)}`,
+    `${xHog2End.toFixed(1)},${yTopBar(xHog2End).toFixed(1)}`
+  ].join(' ');
+
   const rebarLine = `
-    <line x1="${(x0 + 4).toFixed(1)}" y1="${(yBotBase - rebOff).toFixed(1)}" x2="${(x1 + crossExt).toFixed(1)}" y2="${(yBotBase - rebOff).toFixed(1)}" stroke="#DC2626" stroke-width="2"/>
-    <line x1="${(x1 - crossExt * 0.4).toFixed(1)}" y1="${(yBotBase - tPx + topOff).toFixed(1)}" x2="${(x2).toFixed(1)}" y2="${(yTopBase - rebOff).toFixed(1)}" stroke="#DC2626" stroke-width="2"/>
-    <line x1="${(x2).toFixed(1)}" y1="${(yTopBase - rebOff).toFixed(1)}" x2="${(x3 - 4).toFixed(1)}" y2="${(yTopBase - rebOff).toFixed(1)}" stroke="#DC2626" stroke-width="2"/>
-    <line x1="${(x0 + 4).toFixed(1)}" y1="${(yBotBase - tPx + topOff).toFixed(1)}" x2="${(x1 + crossExt * 0.6).toFixed(1)}" y2="${(yBotBase - tPx + topOff).toFixed(1)}" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,2"/>
-    <line x1="${(x2 - crossExt * 0.8).toFixed(1)}" y1="${(yTopBase - tPx + topOff).toFixed(1)}" x2="${(x3 - 4).toFixed(1)}" y2="${(yTopBase - tPx + topOff).toFixed(1)}" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,2"/>
+    <polyline points="${mainBotPath}" fill="none" stroke="#DC2626" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${topLandBotPath}" fill="none" stroke="#DC2626" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${topHog1Path}" fill="none" stroke="#059669" stroke-width="1.7" stroke-dasharray="4,2" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${topHog2Path}" fill="none" stroke="#059669" stroke-width="1.7" stroke-dasharray="4,2" stroke-linejoin="round" stroke-linecap="round"/>
   `;
 
   // Support triangles + reactions
