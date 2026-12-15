@@ -15,6 +15,7 @@ import {
 } from './js/rcSvg.js';
 import { I18N } from './js/i18n.js';
 import { buildConcreteCalcXlsx } from './js/exportExcel.js';
+import { buildCalcSheetPdf } from './js/exportPdf.js';
 
 let passed = 0;
 let failed = 0;
@@ -307,6 +308,24 @@ function decodeAscii(bytes) {
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
   return s;
 }
+function extractStoreZipXmlText(bytes) {
+  const dec = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null;
+  let out = '';
+  let off = 0;
+  while (off + 30 <= bytes.length) {
+    if (bytes[off] !== 0x50 || bytes[off + 1] !== 0x4B || bytes[off + 2] !== 0x03 || bytes[off + 3] !== 0x04) break;
+    const compSize = (bytes[off + 18] | (bytes[off + 19] << 8) | (bytes[off + 20] << 16) | (bytes[off + 21] << 24)) >>> 0;
+    const nameLen = bytes[off + 26] | (bytes[off + 27] << 8);
+    const extraLen = bytes[off + 28] | (bytes[off + 29] << 8);
+    const dataStart = off + 30 + nameLen + extraLen;
+    const dataEnd = dataStart + compSize;
+    if (dataEnd > bytes.length) break;
+    const slice = bytes.subarray(dataStart, dataEnd);
+    out += dec ? dec.decode(slice) : decodeAscii(slice);
+    off = dataEnd;
+  }
+  return out;
+}
 const excelModules = [
   ['beam', beamTorIn, beamTor, 'en', 100],
   ['beam', beam2In, beam2, 'en', 100],
@@ -330,12 +349,37 @@ for (const [mod, inp, res, lang, minFormulas] of excelModules) {
   assert(isZip, `XLSX valid ZIP header for ${mod} (${lang}, ${bytes.length} B)`);
   assert(filename.endsWith('.xlsx') && !/[\\/:*?"<>|]/.test(filename), `XLSX safe filename for ${mod}: ${filename}`);
   assert(sheetNames.length === 2 && fCount >= minFormulas, `XLSX ${mod} (${lang}) has >=${minFormulas} live formulas (got ${fCount})`);
+  assert(raw.includes('KEWISK') && raw.includes('showGridLines="0"') && raw.includes('_xlnm.Print_Area') && raw.includes('fullCalcOnLoad="1"') && raw.includes('FFEAF4FC') && raw.includes('O.K.'), `XLSX ${mod} (${lang}) conforms to YC Style A4 frame & formulas`);
   assert(!raw.includes('NaN') && !raw.includes('undefined') && !raw.includes('[object Object]'), `XLSX ${mod} (${lang}) has zero NaN/undefined/[object Object]`);
   if (lang === 'en') {
-    const utf8 = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }).decode(bytes) : raw;
-    assert(!/[\u4e00-\u9fff]/.test(utf8), `XLSX ${mod} (en) has zero stray Chinese characters`);
+    const xmlText = extractStoreZipXmlText(bytes);
+    assert(xmlText.length > 1000 && !/[\u4e00-\u9fff]/.test(xmlText), `XLSX ${mod} (en) has zero stray Chinese characters`);
   }
 }
+
+// 12B. YC Style Native PDF 1.4 Verification
+const samplePdf = buildCalcSheetPdf({
+  lang: 'en',
+  filePrefix: 'CoP_Concrete_2013',
+  moduleKey: 'circol',
+  moduleLabel: 'RC Circular Column',
+  projectRef: 'CC1 — Typical Circular Column',
+  verdict: { pass: true, pillText: 'O.K.', title: 'CC1 — Ø600mm C45', subtitle: 'Governing: Circular N-M Interaction', kpis: [] },
+  inputs: [{ label: 'Diameter D (mm)', value: '600' }, { label: 'Axial N (kN)', value: '3200' }],
+  diagrams: [],
+  cards: [{
+    title: '1. Circular N-M Check',
+    clause: 'Cl. 6.2.1.4',
+    badge: 'PASS',
+    badgeType: 'pass',
+    ur: 0.300,
+    rows: [['Mdes / Mcap', '183.6 / 611.6 kNm']],
+    formulaSteps: [{ label: 'N-M Resistance', eq: 'M_des <= M_cap(N)', sub: '= 183.6 <= 611.6 kNm (UR = 0.300)' }]
+  }]
+});
+const pdfStr = decodeAscii(samplePdf.bytes);
+assert(pdfStr.startsWith('%PDF-1.4') && pdfStr.includes('%%EOF'), 'YC Style PDF valid PDF 1.4 structure');
+assert(pdfStr.includes('(KEWISK)') && pdfStr.includes('(Project:)') && pdfStr.includes('(Structure:)') && pdfStr.includes('(Item)') && pdfStr.includes('(Calculation)') && pdfStr.includes('(Remark)') && pdfStr.includes('(O.K.)'), 'YC Style PDF contains KEWISK title block, Item|Calculation|Remark, and O.K. check');
 
 // 13. i18n Parity
 assert(Object.keys(I18N.en).length === Object.keys(I18N.zh).length, 'i18n EN and ZH key parity');

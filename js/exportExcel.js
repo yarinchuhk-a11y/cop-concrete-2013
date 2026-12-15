@@ -134,126 +134,272 @@ function colLetter(n1) {
   return s;
 }
 
+// ==================== YC STYLE FORMULA COLUMN REMAPPING (LOGICAL A..G -> YC B2:M FRAME) ====================
+// Logical 7-col layout (A=Param, B=Sym, C=Formula, D=Val, E=Unit, F=Aux, G=Status)
+// maps onto YC Style 13-col A4 frame (A=gutter, B=Item, C=indent, D:E=Param, F=Sym, G:I=Formula, J=Val, K=Unit, L=Aux, M=Remark):
+const YC_COL_MAP = { A: 'D', B: 'F', C: 'G', D: 'J', E: 'K', F: 'L', G: 'M' };
+
+function remapSingleSheet1Ref(refStr) {
+  return String(refStr || '').replace(/^([A-G])(\d+)$/, (_, col, row) => `${YC_COL_MAP[col]}${row}`);
+}
+
+// Parser-safe remapping of Sheet 1 formulas: preserves quoted strings ("...") & cross-sheet refs ('Sheet2'!B7:B31)
+function remapSheet1Formula(expr) {
+  if (typeof expr !== 'string' || !expr) return expr;
+  let out = '';
+  let i = 0;
+  const n = expr.length;
+  while (i < n) {
+    const ch = expr[i];
+    if (ch === '"') {
+      // Double-quoted string literal
+      let j = i + 1;
+      while (j < n) {
+        if (expr[j] === '"' && expr[j + 1] === '"') { j += 2; continue; }
+        if (expr[j] === '"') { j++; break; }
+        j++;
+      }
+      out += expr.slice(i, j);
+      i = j;
+    } else if (ch === "'") {
+      // Quoted external/other sheet reference: 'Sheet Name'!A1:B2
+      let j = i + 1;
+      while (j < n) {
+        if (expr[j] === "'" && expr[j + 1] === "'") { j += 2; continue; }
+        if (expr[j] === "'") { j++; break; }
+        j++;
+      }
+      if (expr[j] === '!') {
+        j++;
+        while (j < n && /[A-Za-z0-9:$]/.test(expr[j])) j++;
+      }
+      out += expr.slice(i, j);
+      i = j;
+    } else {
+      // Unquoted chunk up to next quote
+      let j = i;
+      while (j < n && expr[j] !== '"' && expr[j] !== "'") j++;
+      const chunk = expr.slice(i, j).replace(/(?<![A-Za-z0-9_!$])([A-G])(\d+)(?![A-Za-z0-9_(])/g, (_, c, r) => `${YC_COL_MAP[c]}${r}`);
+      out += chunk;
+      i = j;
+    }
+  }
+  return out;
+}
+
+// Remap references targeting Sheet 1 inside Sheet 2 formulas: '<Sheet1>'!D15 -> '<Sheet1>'!J15
+function remapSheet2ToSheet1(expr, sh1Prefix) {
+  if (typeof expr !== 'string' || !expr) return expr;
+  const esc = sh1Prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(${esc}!)([A-G])(\\d+)(?![A-Za-z0-9_])`, 'g');
+  return expr.replace(re, (_, pre, col, row) => `${pre}${YC_COL_MAP[col]}${row}`);
+}
+
+// ==================== YC STYLE OPENXML STYLES REGISTRY (ARIAL, #EAF4FC INPUTS, MEDIUM BLACK FRAME) ====================
 function buildStylesRegistry() {
-  const xfs = [];
-  const addXf = (x) => { xfs.push(x); return xfs.length - 1; };
-  const S = {
-    DEFAULT: addXf('<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'),
-    TITLE: addXf('<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>'),
-    SUBTITLE: addXf('<xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>'),
-    SEC_HDR: addXf('<xf numFmtId="0" fontId="4" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>'),
-    CHK_HDR: addXf('<xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'),
-    TBL_HDR: addXf('<xf numFmtId="0" fontId="1" fillId="12" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'),
-    TBL_HDR_R: addXf('<xf numFmtId="0" fontId="1" fillId="12" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>'),
-    TBL_HDR_C: addXf('<xf numFmtId="0" fontId="1" fillId="12" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'),
-    LABEL: addXf('<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'),
-    TEXT: addXf('<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'),
-    TEXT_C: addXf('<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'),
-    TEXT_BOLD: addXf('<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'),
-    SYM: addXf('<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    FORMULA_DESC: addXf('<xf numFmtId="0" fontId="12" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'),
-    NOTE: addXf('<xf numFmtId="0" fontId="10" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'),
-    INP_TXT: addXf('<xf numFmtId="0" fontId="5" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    INP_TXT_L: addXf('<xf numFmtId="0" fontId="5" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'),
-    INP_0: addXf('<xf numFmtId="167" fontId="5" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    INP_1: addXf('<xf numFmtId="166" fontId="5" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    INP_2: addXf('<xf numFmtId="168" fontId="5" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    INP_3: addXf('<xf numFmtId="164" fontId="5" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    INP_4: addXf('<xf numFmtId="169" fontId="5" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM0: addXf('<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM1: addXf('<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM2: addXf('<xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM3: addXf('<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM4: addXf('<xf numFmtId="169" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM0_BOLD: addXf('<xf numFmtId="167" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM1_BOLD: addXf('<xf numFmtId="166" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM2_BOLD: addXf('<xf numFmtId="168" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    NUM3_BOLD: addXf('<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    UR_PASS: addXf('<xf numFmtId="164" fontId="6" fillId="7" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    UR_WARN: addXf('<xf numFmtId="164" fontId="8" fillId="9" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    UR_FAIL: addXf('<xf numFmtId="164" fontId="7" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    PCT_PASS: addXf('<xf numFmtId="165" fontId="6" fillId="7" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    PCT_WARN: addXf('<xf numFmtId="165" fontId="8" fillId="9" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    PCT_FAIL: addXf('<xf numFmtId="165" fontId="7" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    BADGE_PASS: addXf('<xf numFmtId="0" fontId="6" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    BADGE_FAIL: addXf('<xf numFmtId="0" fontId="7" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    BADGE_WARN: addXf('<xf numFmtId="0" fontId="8" fillId="9" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    BADGE_INFO: addXf('<xf numFmtId="0" fontId="9" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    BANNER_PASS: addXf('<xf numFmtId="0" fontId="11" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    BANNER_FAIL: addXf('<xf numFmtId="0" fontId="11" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    TOTAL_LBL: addXf('<xf numFmtId="0" fontId="1" fillId="12" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'),
-    TOTAL_C: addXf('<xf numFmtId="0" fontId="1" fillId="12" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'),
-    TOTAL_UR_PASS: addXf('<xf numFmtId="164" fontId="6" fillId="7" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    TOTAL_UR_FAIL: addXf('<xf numFmtId="164" fontId="7" fillId="8" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    TOTAL_PCT_PASS: addXf('<xf numFmtId="165" fontId="6" fillId="7" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'),
-    TOTAL_PCT_FAIL: addXf('<xf numFmtId="165" fontId="7" fillId="8" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>')
+  // Border specs: { l, r, t, b } where each edge is '' | 'thin_gray' | 'thin_blk' | 'med_blk' | 'dbl_blk'
+  const edgeXml = (tag, kind) => {
+    if (!kind) return `<${tag}/>`;
+    if (kind === 'thin_gray') return `<${tag} style="thin"><color rgb="FFCBD5E1"/></${tag}>`;
+    if (kind === 'thin_mid') return `<${tag} style="thin"><color rgb="FF94A3B8"/></${tag}>`;
+    if (kind === 'thin_blk') return `<${tag} style="thin"><color rgb="FF000000"/></${tag}>`;
+    if (kind === 'med_blk') return `<${tag} style="medium"><color rgb="FF000000"/></${tag}>`;
+    if (kind === 'dbl_blk') return `<${tag} style="double"><color rgb="FF000000"/></${tag}>`;
+    return `<${tag}/>`;
   };
 
-  // Teal-slate Concrete theme (#0F766E section headers, #111827 title)
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  const borders = [];
+  const borderMap = new Map();
+  const getBorderId = (l = '', r = '', t = '', b = '') => {
+    const key = `${l}|${r}|${t}|${b}`;
+    if (borderMap.has(key)) return borderMap.get(key);
+    const id = borders.length;
+    borders.push({ l, r, t, b, xml: `<border>${edgeXml('left', l)}${edgeXml('right', r)}${edgeXml('top', t)}${edgeXml('bottom', b)}<diagonal/></border>` });
+    borderMap.set(key, id);
+    return id;
+  };
+
+  // Base borders (0..4)
+  const B_NONE = getBorderId();
+  const B_GRID = getBorderId('thin_gray', 'thin_gray', 'thin_gray', 'thin_gray');
+  const B_HDR = getBorderId('thin_mid', 'thin_mid', 'thin_blk', 'thin_blk');
+  const B_TOTAL = getBorderId('thin_mid', 'thin_mid', 'med_blk', 'dbl_blk');
+  const B_INP = getBorderId('thin_mid', 'thin_mid', 'thin_mid', 'thin_mid');
+  const B_ROW = getBorderId('', '', '', 'thin_gray');
+
+  const xfs = [];
+  const xfMeta = [];
+  const xfKeyMap = new Map();
+  const addXfSpec = ({ numFmtId = 0, fontId = 0, fillId = 0, borderId = 0, hAlign = 'left', vAlign = 'center', wrap = false, indent = 0 }) => {
+    const key = `${numFmtId}|${fontId}|${fillId}|${borderId}|${hAlign}|${vAlign}|${wrap ? 1 : 0}|${indent}`;
+    if (xfKeyMap.has(key)) return xfKeyMap.get(key);
+    const id = xfs.length;
+    const alignAttrs = [`horizontal="${hAlign}"`, `vertical="${vAlign}"`];
+    if (wrap) alignAttrs.push('wrapText="1"');
+    if (indent) alignAttrs.push(`indent="${indent}"`);
+    const xml = `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"` +
+      `${numFmtId ? ' applyNumberFormat="1"' : ''} applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">` +
+      `<alignment ${alignAttrs.join(' ')}/></xf>`;
+    xfs.push(xml);
+    xfMeta.push({ numFmtId, fontId, fillId, borderId, hAlign, vAlign, wrap, indent });
+    xfKeyMap.set(key, id);
+    return id;
+  };
+
+  // Compose a border-overridden variant of an existing style (used by FinalizeSheetFrame for YC outer frame & dividers)
+  const withBorders = (baseId, overrides) => {
+    const m = xfMeta[baseId] || xfMeta[0];
+    const b = borders[m.borderId] || borders[0];
+    const nb = getBorderId(
+      overrides.l !== undefined ? overrides.l : b.l,
+      overrides.r !== undefined ? overrides.r : b.r,
+      overrides.t !== undefined ? overrides.t : b.t,
+      overrides.b !== undefined ? overrides.b : b.b
+    );
+    return addXfSpec({ ...m, borderId: nb });
+  };
+
+  // Font IDs (Arial YC Style Palette):
+  // 0: Arial 9 #0F172A (body)
+  // 1: Arial 9 Bold #0F172A (bold body / values)
+  // 2: Arial 10 Bold #0F2942 (firm logo / title)
+  // 3: Arial 10 Bold Underline #0F2942 (section title 1.0, 2.0)
+  // 4: Arial 9 Bold Underline #0F172A (sub-section title 2.1, 2.2)
+  // 5: Arial 9 Bold #0F2942 (editable blue inputs)
+  // 6: Arial 8.5 Bold #065F46 (O.K. / pass green)
+  // 7: Arial 8.5 Bold #991B1B (NOT O.K. / fail red)
+  // 8: Arial 8.5 Bold #92400E (warn amber)
+  // 9: Arial 8.5 Bold #0F2942 (info / header accent)
+  // 10: Arial 8 Italic #475569 (legend / note)
+  // 11: Arial 9.5 Bold #0F172A (Row 4 Item | Calculation | Remark)
+  // 12: Arial 8.5 #1F2937 (formula expressions / remarks)
+  // 13: Arial 9 Bold #000000 (Item numbers in Col B)
+
+  // Fill IDs (YC Style Palette):
+  // 0: none, 1: gray125
+  // 2: #E5E7EB (table & Row 4 header gray)
+  // 3: #F3F4F6 (highlight / sub-header bar)
+  // 4: #F9FAFB (note / sign-off box)
+  // 5: #EAF4FC (light-blue editable input!)
+  // 6: #F8FAFC (subtle label)
+  // 7: #ECFDF5 (O.K. soft green)
+  // 8: #FEE2E2 (NOT O.K. soft red)
+  // 9: #FEF9C3 (warn soft yellow)
+
+  const S = {
+    DEFAULT: addXfSpec({ fontId: 0, fillId: 0, borderId: B_NONE }),
+    YC_LOGO: addXfSpec({ fontId: 2, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center', wrap: true }),
+    YC_META_LBL: addXfSpec({ fontId: 1, fillId: 4, borderId: B_NONE, hAlign: 'left', vAlign: 'center', indent: 1 }),
+    YC_META_VAL: addXfSpec({ fontId: 1, fillId: 0, borderId: B_NONE, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    YC_META_INP: addXfSpec({ fontId: 5, fillId: 5, borderId: B_NONE, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    YC_DATE: addXfSpec({ numFmtId: 170, fontId: 0, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    YC_PAGE: addXfSpec({ numFmtId: 171, fontId: 0, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    YC_COL_HDR: addXfSpec({ fontId: 11, fillId: 2, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    YC_ITEM: addXfSpec({ fontId: 13, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    YC_ITEM_SUB: addXfSpec({ fontId: 1, fillId: 3, borderId: B_ROW, hAlign: 'center', vAlign: 'center' }),
+    YC_SEC_TITLE: addXfSpec({ fontId: 3, fillId: 0, borderId: B_NONE, hAlign: 'left', vAlign: 'center' }),
+    YC_SUB_TITLE: addXfSpec({ fontId: 4, fillId: 3, borderId: B_ROW, hAlign: 'left', vAlign: 'center' }),
+    YC_BLANK: addXfSpec({ fontId: 0, fillId: 0, borderId: B_NONE }),
+
+    // Compatible style aliases used by all 9 module builders
+    TITLE: addXfSpec({ fontId: 3, fillId: 3, borderId: B_HDR, hAlign: 'left', vAlign: 'center' }),
+    SUBTITLE: addXfSpec({ fontId: 10, fillId: 4, borderId: B_NONE, hAlign: 'left', vAlign: 'center' }),
+    SEC_HDR: addXfSpec({ fontId: 3, fillId: 0, borderId: B_NONE, hAlign: 'left', vAlign: 'center' }),
+    CHK_HDR: addXfSpec({ fontId: 4, fillId: 3, borderId: B_ROW, hAlign: 'left', vAlign: 'center' }),
+    TBL_HDR: addXfSpec({ fontId: 1, fillId: 2, borderId: B_HDR, hAlign: 'left', vAlign: 'center', wrap: true }),
+    TBL_HDR_R: addXfSpec({ fontId: 1, fillId: 2, borderId: B_HDR, hAlign: 'right', vAlign: 'center', wrap: true }),
+    TBL_HDR_C: addXfSpec({ fontId: 1, fillId: 2, borderId: B_HDR, hAlign: 'center', vAlign: 'center', wrap: true }),
+    LABEL: addXfSpec({ fontId: 1, fillId: 4, borderId: B_GRID, hAlign: 'left', vAlign: 'center', wrap: true }),
+    TEXT: addXfSpec({ fontId: 0, fillId: 0, borderId: B_ROW, hAlign: 'left', vAlign: 'center', wrap: true }),
+    TEXT_C: addXfSpec({ fontId: 12, fillId: 0, borderId: B_ROW, hAlign: 'center', vAlign: 'center', wrap: true }),
+    TEXT_L_UNIT: addXfSpec({ fontId: 12, fillId: 0, borderId: B_ROW, hAlign: 'left', vAlign: 'center' }),
+    TEXT_BOLD: addXfSpec({ fontId: 1, fillId: 0, borderId: B_ROW, hAlign: 'left', vAlign: 'center', wrap: true }),
+    SYM: addXfSpec({ fontId: 1, fillId: 6, borderId: B_ROW, hAlign: 'center', vAlign: 'center' }),
+    FORMULA_DESC: addXfSpec({ fontId: 12, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center', wrap: true }),
+    NOTE: addXfSpec({ fontId: 10, fillId: 4, borderId: B_GRID, hAlign: 'left', vAlign: 'center', wrap: true }),
+
+    INP_TXT: addXfSpec({ fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'center', vAlign: 'center' }),
+    INP_TXT_L: addXfSpec({ fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'left', vAlign: 'center' }),
+    INP_0: addXfSpec({ numFmtId: 167, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    INP_1: addXfSpec({ numFmtId: 166, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    INP_2: addXfSpec({ numFmtId: 168, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    INP_3: addXfSpec({ numFmtId: 164, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    INP_4: addXfSpec({ numFmtId: 169, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+
+    NUM0: addXfSpec({ numFmtId: 167, fontId: 0, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM1: addXfSpec({ numFmtId: 166, fontId: 0, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM2: addXfSpec({ numFmtId: 168, fontId: 0, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM3: addXfSpec({ numFmtId: 164, fontId: 0, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM4: addXfSpec({ numFmtId: 169, fontId: 0, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM0_BOLD: addXfSpec({ numFmtId: 167, fontId: 1, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM1_BOLD: addXfSpec({ numFmtId: 166, fontId: 1, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM2_BOLD: addXfSpec({ numFmtId: 168, fontId: 1, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    NUM3_BOLD: addXfSpec({ numFmtId: 164, fontId: 1, fillId: 0, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+
+    UR_PASS: addXfSpec({ numFmtId: 164, fontId: 6, fillId: 7, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    UR_WARN: addXfSpec({ numFmtId: 164, fontId: 8, fillId: 9, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    UR_FAIL: addXfSpec({ numFmtId: 164, fontId: 7, fillId: 8, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    PCT_PASS: addXfSpec({ numFmtId: 165, fontId: 6, fillId: 7, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    PCT_WARN: addXfSpec({ numFmtId: 165, fontId: 8, fillId: 9, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+    PCT_FAIL: addXfSpec({ numFmtId: 165, fontId: 7, fillId: 8, borderId: B_ROW, hAlign: 'right', vAlign: 'center' }),
+
+    BADGE_PASS: addXfSpec({ fontId: 6, fillId: 7, borderId: B_ROW, hAlign: 'center', vAlign: 'center' }),
+    BADGE_FAIL: addXfSpec({ fontId: 7, fillId: 8, borderId: B_ROW, hAlign: 'center', vAlign: 'center' }),
+    BADGE_WARN: addXfSpec({ fontId: 8, fillId: 9, borderId: B_ROW, hAlign: 'center', vAlign: 'center' }),
+    BADGE_INFO: addXfSpec({ fontId: 9, fillId: 3, borderId: B_ROW, hAlign: 'center', vAlign: 'center' }),
+    BANNER_PASS: addXfSpec({ fontId: 6, fillId: 7, borderId: B_TOTAL, hAlign: 'center', vAlign: 'center' }),
+    BANNER_FAIL: addXfSpec({ fontId: 7, fillId: 8, borderId: B_TOTAL, hAlign: 'center', vAlign: 'center' }),
+
+    TOTAL_LBL: addXfSpec({ fontId: 1, fillId: 2, borderId: B_TOTAL, hAlign: 'left', vAlign: 'center', wrap: true }),
+    TOTAL_C: addXfSpec({ fontId: 1, fillId: 2, borderId: B_TOTAL, hAlign: 'center', vAlign: 'center' }),
+    TOTAL_UR_PASS: addXfSpec({ numFmtId: 164, fontId: 6, fillId: 7, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
+    TOTAL_UR_FAIL: addXfSpec({ numFmtId: 164, fontId: 7, fillId: 8, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
+    TOTAL_PCT_PASS: addXfSpec({ numFmtId: 165, fontId: 6, fillId: 7, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
+    TOTAL_PCT_FAIL: addXfSpec({ numFmtId: 165, fontId: 7, fillId: 8, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' })
+  };
+
+  const toXml = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="6">
+  <numFmts count="8">
     <numFmt numFmtId="164" formatCode="0.000"/>
     <numFmt numFmtId="165" formatCode="0.0%"/>
     <numFmt numFmtId="166" formatCode="#,##0.0"/>
     <numFmt numFmtId="167" formatCode="#,##0"/>
     <numFmt numFmtId="168" formatCode="0.00"/>
     <numFmt numFmtId="169" formatCode="0.0000"/>
+    <numFmt numFmtId="170" formatCode="m/yyyy"/>
+    <numFmt numFmtId="171" formatCode="&quot;Page &quot;0&quot; of 2&quot;"/>
   </numFmts>
-  <fonts count="13">
-    <font><sz val="10"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
-    <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><sz val="9.5"/><color rgb="FFCBD5E1"/><name val="Calibri"/></font>
-    <font><b/><sz val="10.5"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FF134E4A"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FF065F46"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FF991B1B"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FF92400E"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FF0F766E"/><name val="Calibri"/></font>
-    <font><i/><sz val="9.5"/><color rgb="FF475569"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><sz val="9.5"/><color rgb="FF334155"/><name val="Consolas"/></font>
+  <fonts count="14">
+    <font><sz val="9"/><color rgb="FF0F172A"/><name val="Arial"/></font>
+    <font><b/><sz val="9"/><color rgb="FF0F172A"/><name val="Arial"/></font>
+    <font><b/><sz val="10"/><color rgb="FF0F2942"/><name val="Arial"/></font>
+    <font><b/><u/><sz val="10"/><color rgb="FF0F2942"/><name val="Arial"/></font>
+    <font><b/><u/><sz val="9"/><color rgb="FF0F172A"/><name val="Arial"/></font>
+    <font><b/><sz val="9"/><color rgb="FF0F2942"/><name val="Arial"/></font>
+    <font><b/><sz val="8.5"/><color rgb="FF065F46"/><name val="Arial"/></font>
+    <font><b/><sz val="8.5"/><color rgb="FF991B1B"/><name val="Arial"/></font>
+    <font><b/><sz val="8.5"/><color rgb="FF92400E"/><name val="Arial"/></font>
+    <font><b/><sz val="8.5"/><color rgb="FF0F2942"/><name val="Arial"/></font>
+    <font><i/><sz val="8.5"/><color rgb="FF475569"/><name val="Arial"/></font>
+    <font><b/><sz val="9.5"/><color rgb="FF0F172A"/><name val="Arial"/></font>
+    <font><sz val="8.5"/><color rgb="FF1F2937"/><name val="Arial"/></font>
+    <font><b/><sz val="9.5"/><color rgb="FF000000"/><name val="Arial"/></font>
   </fonts>
-  <fills count="14">
+  <fills count="10">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF111827"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF0F766E"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF0FDFA"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE5E7EB"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF9FAFB"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEAF4FC"/><bgColor indexed="64"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFECFDF5"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF2F2"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFFFFBEB"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF059669"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFDC2626"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/><bgColor indexed="64"/></patternFill></fill>
   </fills>
-  <borders count="4">
-    <border><left/><right/><top/><bottom/><diagonal/></border>
-    <border>
-      <left style="thin"><color rgb="FFCBD5E1"/></left>
-      <right style="thin"><color rgb="FFCBD5E1"/></right>
-      <top style="thin"><color rgb="FFCBD5E1"/></top>
-      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
-      <diagonal/>
-    </border>
-    <border>
-      <left style="thin"><color rgb="FF94A3B8"/></left>
-      <right style="thin"><color rgb="FF94A3B8"/></right>
-      <top style="thin"><color rgb="FF94A3B8"/></top>
-      <bottom style="medium"><color rgb="FF0F172A"/></bottom>
-      <diagonal/>
-    </border>
-    <border>
-      <left style="thin"><color rgb="FF94A3B8"/></left>
-      <right style="thin"><color rgb="FF94A3B8"/></right>
-      <top style="medium"><color rgb="FF0F172A"/></top>
-      <bottom style="double"><color rgb="FF0F172A"/></bottom>
-      <diagonal/>
-    </border>
+  <borders count="${borders.length}">
+    ${borders.map(b => b.xml).join('\n    ')}
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
   <cellXfs count="${xfs.length}">
@@ -262,14 +408,22 @@ function buildStylesRegistry() {
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-  return { S, stylesXml };
+  const reg = { S, withBorders, toXml, _lastMeta: {} };
+  Object.defineProperty(S, '_reg', { value: reg, enumerable: false });
+  return reg;
 }
 
+// YC Style Standard 13-Column Widths (A..M): A=gutter, B=Item, C=indent, D:K=Calculation, L:M=Remark
+const YC_COL_WIDTHS = [2.5, 7.2, 2.5, 18.5, 14.0, 10.0, 10.5, 11.5, 18.0, 11.8, 8.8, 13.2, 13.5];
+
 class SheetBuilder {
-  constructor(colWidths) {
+  constructor(colWidths, styleReg = null, ycOptions = null) {
     this.colWidths = colWidths;
+    this.styleReg = styleReg;
+    this.ycOptions = ycOptions; // { colStart: 2, colEnd: 13, hasDividers: true }
     this.rows = [];
     this.merges = [];
+    this.subSecCounter = 0;
   }
   nextRowNum() { return this.rows.length + 1; }
   addRow(cells, height = 20) {
@@ -278,15 +432,167 @@ class SheetBuilder {
     return r;
   }
   addBlankRow(height = 8) { return this.addRow([], height); }
+  merge(c1, r1, c2, r2) { this.merges.push(`${colLetter(c1)}${r1}:${colLetter(c2)}${r2}`); }
+
+  // Intercepts sub-section banners on YC Style Sheet 1 so they sit cleanly inside Item | Calculation | Remark
   addMergedBanner(text, style, colCount = this.colWidths.length, height = 22) {
+    if (this.ycOptions && this.ycOptions.isCalcSheet1) {
+      const S = this.styleReg.S;
+      const m = String(text || '').match(/^(\d+)\.\s*(.+)$/);
+      let itemTxt = '';
+      let bodyTxt = text;
+      if (m) {
+        this.subSecCounter++;
+        itemTxt = `2.${this.subSecCounter}`;
+        bodyTxt = m[2];
+      }
+      const rowCells = new Array(13).fill(null);
+      rowCells[1] = { v: itemTxt, s: itemTxt ? S.YC_ITEM_SUB : S.YC_ITEM };
+      rowCells[2] = { v: '', s: S.YC_SUB_TITLE };
+      for (let c = 3; c <= 10; c++) rowCells[c] = { v: c === 3 ? bodyTxt : '', s: style || S.YC_SUB_TITLE };
+      rowCells[11] = { v: '', s: S.YC_SUB_TITLE };
+      rowCells[12] = { v: '', s: S.YC_SUB_TITLE };
+      const r = this.addRow(rowCells, Math.max(20, height));
+      this.merge(4, r, 11, r); // D:K
+      this.merge(12, r, 13, r); // L:M
+      return r;
+    }
     const cells = [{ v: text, s: style }];
     for (let i = 1; i < colCount; i++) cells.push({ v: '', s: style });
     const r = this.addRow(cells, height);
     this.merges.push(`A${r}:${colLetter(colCount)}${r}`);
     return r;
   }
-  merge(c1, r1, c2, r2) { this.merges.push(`${colLetter(c1)}${r1}:${colLetter(c2)}${r2}`); }
+
+  // Add standard YC Style Header Block (Rows 1..4: B2:M4, or A2:<lastCol>4 on wide N-M sheets)
+  addYcTitleBlock({ projectText, projectFormula = null, structureText, structureFormula = null, pageNum = 1, lang = 'en', totalCols = 13, structureEditable = false }) {
+    const S = this.styleReg.S;
+    const isZh = lang === 'zh';
+    const lastCol = Math.max(13, totalCols);
+    const cStart = (this.ycOptions && this.ycOptions.colStart) ? this.ycOptions.colStart : 2;
+    // Row 1: top margin
+    this.addRow([], 8);
+
+    // Row 2: KEWISK (cStart..D, rows 2..3) | Project: (E2) | Project Title (F2:K2) | Date: (L2) | =NOW() (M2)
+    const r2 = new Array(lastCol).fill(null);
+    for (let c = cStart - 1; c <= 3; c++) r2[c] = { v: c === cStart - 1 ? 'KEWISK\nKewisk Engineering & Consulting Co. Ltd.' : '', s: S.YC_LOGO };
+    r2[4] = { v: isZh ? '項目 Project:' : 'Project:', s: S.YC_META_LBL };
+    r2[5] = projectFormula ? { f: projectFormula, t: 'str', v: projectText, s: S.YC_META_VAL } : { v: projectText, s: S.YC_META_VAL };
+    for (let c = 6; c <= 10; c++) r2[c] = { v: '', s: S.YC_META_VAL };
+    r2[11] = { v: isZh ? '日期 Date:' : 'Date:', s: S.YC_META_LBL };
+    const nowDate = new Date();
+    const excelSerial = Math.floor((nowDate.getTime() - Date.UTC(1899, 11, 30)) / 86400000);
+    r2[12] = { f: 'NOW()', v: excelSerial, s: S.YC_DATE };
+    for (let c = 13; c < lastCol; c++) r2[c] = { v: '', s: S.YC_DATE };
+    this.addRow(r2, 20);
+
+    // Row 3: (logo merged) | Structure: (E3) | Member Ref (F3:K3) | Page: (L3) | Page X of 2 (M3)
+    const r3 = new Array(lastCol).fill(null);
+    for (let c = cStart - 1; c <= 3; c++) r3[c] = { v: '', s: S.YC_LOGO };
+    r3[4] = { v: isZh ? '結構 Structure:' : 'Structure:', s: S.YC_META_LBL };
+    const structStyle = structureEditable ? S.YC_META_INP : S.YC_META_VAL;
+    r3[5] = structureFormula ? { f: structureFormula, t: 'str', v: structureText, s: structStyle } : { v: structureText, s: structStyle };
+    for (let c = 6; c <= 10; c++) r3[c] = { v: '', s: structStyle };
+    r3[11] = { v: isZh ? '頁數 Page:' : 'Page:', s: S.YC_META_LBL };
+    r3[12] = { v: pageNum, s: S.YC_PAGE };
+    for (let c = 13; c < lastCol; c++) r3[c] = { v: '', s: S.YC_PAGE };
+    this.addRow(r3, 20);
+
+    // Row 4: Gray Item | Calculation | Remark Header Bar
+    const r4 = new Array(lastCol).fill(null);
+    r4[cStart - 1] = { v: isZh ? '項目 Item' : 'Item', s: S.YC_COL_HDR };
+    if (cStart === 1) r4[1] = { v: '', s: S.YC_COL_HDR };
+    r4[2] = { v: isZh ? '計算內容 Calculation' : 'Calculation', s: S.YC_COL_HDR };
+    for (let c = 3; c <= 10; c++) r4[c] = { v: '', s: S.YC_COL_HDR };
+    r4[11] = { v: isZh ? '備註 Remark' : 'Remark', s: S.YC_COL_HDR };
+    for (let c = 12; c < lastCol; c++) r4[c] = { v: '', s: S.YC_COL_HDR };
+    this.addRow(r4, 21);
+
+    // Header merges
+    this.merge(cStart, 2, 4, 3);  // B2:D3 (or A2:D3) Logo
+    if (cStart === 1) this.merge(1, 4, 2, 4); // A4:B4 Item
+    this.merge(6, 2, 11, 2);      // F2:K2 Project
+    this.merge(6, 3, 11, 3);      // F3:K3 Structure
+    if (lastCol > 13) {
+      this.merge(13, 2, lastCol, 2);
+      this.merge(13, 3, lastCol, 3);
+    }
+    this.merge(3, 4, 11, 4);      // C4:K4 Calculation
+    this.merge(12, 4, lastCol, 4); // L4:M4 (or L4:<lastCol>4) Remark
+  }
+
+  // Finalize continuous YC Style outer medium black frame + header gridlines + Item|Calculation|Remark vertical dividers
+  finalizeYcFrame() {
+    if (!this.ycOptions || !this.styleReg) return;
+    const { colStart = 2, colEnd = this.colWidths.length, hasDividers = true } = this.ycOptions;
+    const rowStart = 2;
+    const rowEnd = this.rows.length;
+    const S = this.styleReg.S;
+
+    for (let rIdx = rowStart - 1; rIdx < rowEnd; rIdx++) {
+      const row = this.rows[rIdx];
+      const r = row.r;
+      while (row.cells.length < colEnd) row.cells.push(null);
+      for (let c = colStart; c <= colEnd; c++) {
+        if (!row.cells[c - 1]) row.cells[c - 1] = { v: '', s: S.YC_BLANK };
+        const cell = row.cells[c - 1];
+        const baseStyle = cell.s !== undefined ? cell.s : S.YC_BLANK;
+        const ov = {};
+
+        // Title block B2:M4 crisp internal thin black gridlines
+        if (r === 2) {
+          if (c === 4) ov.r = 'thin_blk';
+          if (c === 5) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.b = 'thin_blk'; }
+          if (c >= 6 && c <= 11) ov.b = 'thin_blk';
+          if (c === 11) ov.r = 'thin_blk';
+          if (c === 12) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.b = 'thin_blk'; }
+          if (c >= 13) ov.b = 'thin_blk';
+        } else if (r === 3) {
+          if (c === 4) ov.r = 'thin_blk';
+          if (c === 5) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+          if (c >= 6 && c <= 11) { ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+          if (c === 11) ov.r = 'thin_blk';
+          if (c === 12) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+          if (c >= 13) { ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+          if (c >= colStart && c <= 4) ov.b = 'thin_blk';
+        } else if (r === 4) {
+          ov.t = 'thin_blk';
+          ov.b = 'thin_blk';
+          if (c === 2) ov.r = 'thin_blk';
+          if (c === 3) ov.l = 'thin_blk';
+          if (c === 11) ov.r = 'thin_blk';
+          if (c === 12) ov.l = 'thin_blk';
+        } else if (r >= 5 && hasDividers) {
+          // Continuous Item | Calculation | Remark thin vertical dividers
+          if (c === 2) ov.r = 'thin_blk';
+          if (c === 3) ov.l = 'thin_blk';
+          if (colEnd === 13) {
+            if (c === 11) ov.r = 'thin_blk';
+            if (c === 12) ov.l = 'thin_blk';
+          }
+        }
+
+        // Outer medium solid black perimeter B2:<colEnd><rowEnd>
+        if (r === rowStart) ov.t = 'med_blk';
+        if (r === rowEnd) ov.b = 'med_blk';
+        if (c === colStart) ov.l = 'med_blk';
+        if (c === colEnd) ov.r = 'med_blk';
+
+        if (Object.keys(ov).length > 0) {
+          cell.s = this.styleReg.withBorders(baseStyle, ov);
+        }
+      }
+    }
+  }
+
+  getPrintAreaRef() {
+    if (!this.ycOptions) return null;
+    const { colStart = 2, colEnd = this.colWidths.length } = this.ycOptions;
+    return `$${colLetter(colStart)}$2:$${colLetter(colEnd)}$${Math.max(4, this.rows.length)}`;
+  }
+
   toXml(orientation = 'portrait', tabSelected = false) {
+    if (this.ycOptions) this.finalizeYcFrame();
     const maxCol = this.colWidths.length;
     const maxRow = Math.max(1, this.rows.length);
     const colsXml = this.colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
@@ -309,19 +615,21 @@ class SheetBuilder {
       ? `<mergeCells count="${this.merges.length}">${this.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '';
     const tabAttr = tabSelected ? ' tabSelected="1"' : '';
+    const showGrid = this.ycOptions ? ' showGridLines="0"' : '';
+    const fitH = (this.ycOptions && this.ycOptions.fitOnePage) ? '1' : '0';
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
   <dimension ref="A1:${colLetter(maxCol)}${maxRow}"/>
-  <sheetViews><sheetView${tabAttr} workbookViewId="0"/></sheetViews>
-  <sheetFormatPr defaultRowHeight="20"/>
+  <sheetViews><sheetView${showGrid}${tabAttr} workbookViewId="0"/></sheetViews>
+  <sheetFormatPr defaultRowHeight="19"/>
   <cols>${colsXml}</cols>
   <sheetData>
     ${rowsXml}
   </sheetData>
   ${mergesXml}
-  <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.25" footer="0.25"/>
-  <pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="0"/>
+  <pageMargins left="0.35" right="0.35" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>
+  <pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="${fitH}"/>
 </worksheet>`;
   }
 }
@@ -337,71 +645,114 @@ function sanitizeFilenamePart(str, fallback = 'RC') {
   return (cleaned || fallback).slice(0, 40);
 }
 
-// ==================== SHARED CALC SHEET FRAMEWORK ====================
+// ==================== SHARED YC STYLE CALC SHEET FRAMEWORK (B2:M<LastRow> A4 PORTRAIT) ====================
 function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
+  const styleReg = S._reg;
   const isZh = lang === 'zh';
   const L = (en, zh) => (isZh ? zh : en);
-  const passWord = L('PASS', '通過');
-  const failWord = L('FAIL', '不足');
+  const passWord = L('O.K.', '合格 (O.K.)');
+  const failWord = L('NOT O.K.', '不足 (NOT O.K.)');
   const naWord = L('N/A', '不適用');
-  const overallPassText = L('ADEQUATE — PASS', '驗算通過 — 滿足規範');
-  const overallFailText = L('INADEQUATE — FAIL', '驗算不通過 — 配筋/截面不足');
+  const overallPassText = L('O.K.', '合格 (O.K.)');
+  const overallFailText = L('NOT O.K.', '不足 (NOT O.K.)');
   const today = getLocalDateStr();
 
-  const sb = new SheetBuilder([31, 11, 35, 14, 10, 14, 18]);
+  const sb = new SheetBuilder(YC_COL_WIDTHS, styleReg, { colStart: 2, colEnd: 13, hasDividers: true, isCalcSheet1: true, fitOnePage: false });
 
-  const addStep = (param, sym, desc, valCell, unit, limCell, statusCell, height = 20) =>
-    sb.addRow([
-      { v: param, s: S.TEXT },
-      { v: sym, s: S.SYM },
-      { v: desc, s: S.FORMULA_DESC },
-      valCell,
-      { v: unit, s: S.TEXT_C },
-      limCell ?? { v: '—', s: S.TEXT_C },
-      statusCell ?? { v: '', s: S.TEXT_C }
-    ], height);
+  // YC Style Standard Title Block (Rows 1..4: B2:M4)
+  const projTitle = L(`HKBD CoP Concrete 2013 — ${moduleTitleEn}`, `香港屋宇署混凝土守則 2013 — ${moduleTitleZh}`);
+  const structTitle = refText || 'RC-1';
+  styleReg._lastMeta = { projTitle, structTitle };
+  sb.addYcTitleBlock({
+    projectText: projTitle,
+    structureText: structTitle,
+    pageNum: 1,
+    lang,
+    totalCols: 13,
+    structureEditable: true
+  });
+  const rRef = 3; // Structure / Member Ref lives in F3 (logical B3 -> F3 via YC_COL_MAP!)
 
-  // Banner
-  sb.addMergedBanner(L(`REINFORCED CONCRETE DESIGN CALCULATION SHEET — ${moduleTitleEn}`, `香港鋼筋混凝土結構設計計算書 — ${moduleTitleZh}`), S.TITLE, 7, 28);
-  sb.addMergedBanner(L('Design Code: Hong Kong Buildings Department — Code of Practice for Structural Use of Concrete 2013 (HKBD CoP 2013)', '設計規範：香港屋宇署《混凝土結構作業守則 2013》(HKBD CoP Concrete 2013)'), S.SUBTITLE, 7, 19);
-  sb.addMergedBanner(L('Legend: Blue shaded cells = Editable Inputs; All other numeric & status cells = Live Excel Formulas (auto-recalculates).', '圖例說明：藍色底格 = 可編輯輸入參數 (Input)；其餘所有數值與結論格均為 Excel 實時公式，修改輸入即可自動重算。'), S.NOTE, 7, 19);
+  // Row 5: Subtle legend inside Calculation column
+  const rLeg = new Array(13).fill(null);
+  rLeg[3] = { v: L('Note: Light-blue cells (#EAF4FC) = Editable Inputs; all other values & O.K. checks = Live Excel Formulas.', '註：淺藍底格 (#EAF4FC) = 可編輯輸入參數；其餘數值及 O.K. 檢核均為 Excel 實時公式。'), s: S.NOTE };
+  for (let c = 4; c <= 10; c++) rLeg[c] = { v: '', s: S.NOTE };
+  const rLegRow = sb.addRow(rLeg, 17);
+  sb.merge(4, rLegRow, 11, rLegRow);
+
+  // Row 6: Overall Design Verdict strip (patched in finalizeSummary)
+  const rVerdictRow = new Array(13).fill(null);
+  rVerdictRow[1] = { v: '0.0', s: S.YC_ITEM };
+  rVerdictRow[3] = { v: L('OVERALL VERDICT & GOVERNING CHECK:', '整體設計結論與控制驗算項目：'), s: S.LABEL };
+  rVerdictRow[4] = { v: '', s: S.LABEL };
+  rVerdictRow[5] = { v: L('Governing', '控制項'), s: S.SYM };
+  rVerdictRow[6] = { v: '', s: S.TEXT_BOLD };
+  rVerdictRow[7] = { v: '', s: S.TEXT_BOLD };
+  rVerdictRow[8] = { v: '', s: S.TEXT_BOLD };
+  rVerdictRow[9] = { v: 0, s: S.UR_PASS };
+  rVerdictRow[10] = { v: 'Max UR', s: S.TEXT_L_UNIT };
+  rVerdictRow[11] = { v: 1.0, s: S.NUM3 };
+  rVerdictRow[12] = { v: overallPassText, s: S.BANNER_PASS };
+  const rVerdict = sb.addRow(rVerdictRow, 22);
+  sb.merge(4, rVerdict, 5, rVerdict);
+  sb.merge(7, rVerdict, 9, rVerdict);
   sb.addBlankRow(6);
 
-  sb.addMergedBanner(L('PROJECT & DESIGN VERDICT SUMMARY', '項目資料與設計結論總覽'), S.SEC_HDR, 7, 22);
-  const rRef = sb.addRow([
-    { v: L('Element / Member Ref', '構件編號'), s: S.LABEL },
-    { v: refText || 'RC-1', s: S.INP_TXT_L },
-    { v: '', s: S.INP_TXT_L },
-    { v: L('Date', '計算日期'), s: S.LABEL },
-    { v: today, s: S.TEXT_C },
-    { v: L('Module', '設計模組'), s: S.LABEL },
-    { v: L(moduleTitleEn, moduleTitleZh), s: S.TEXT_C }
-  ], 21);
-  sb.merge(2, rRef, 3, rRef);
+  // Helper: map a cell spec's formula from logical A..G -> YC D..M
+  const mapCell = (cell, fallbackStyle) => {
+    if (!cell) return { v: '', s: fallbackStyle };
+    const out = { ...cell };
+    if (out.f !== undefined) out.f = remapSheet1Formula(out.f);
+    return out;
+  };
 
-  const rVerdict = sb.addRow([
-    { v: L('Overall Design Verdict', '總體驗算結論'), s: S.LABEL },
-    { v: overallPassText, s: S.BANNER_PASS },
-    { v: '', s: S.BANNER_PASS },
-    { v: L('Max UR', '最大應力比'), s: S.LABEL },
-    { v: 0, s: S.UR_PASS },
-    { v: L('Governing', '控制項目'), s: S.LABEL },
-    { v: '', s: S.TEXT_C }
-  ], 24);
-  sb.merge(2, rVerdict, 3, rVerdict);
-  sb.addBlankRow(8);
+  // Standard 7-logical-column step mapped cleanly into YC Style D:E | F | G:I | J | K | L | M
+  const addStep = (param, sym, desc, valCell, unit, limCell, statusCell, height = 20) => {
+    const pLen = String(param ?? '').length;
+    const dLen = String(desc ?? '').length;
+    const estLines = Math.max(1, Math.ceil(pLen / 28), Math.ceil(dLen / 38));
+    const autoH = Math.max(height, estLines === 1 ? 20 : Math.ceil(estLines * 14 + 6));
+    const rowCells = new Array(13).fill(null);
+    rowCells[3] = { v: param, s: S.TEXT };
+    rowCells[4] = { v: '', s: S.TEXT };
+    rowCells[5] = { v: sym, s: S.SYM };
+    rowCells[6] = { v: desc, s: S.FORMULA_DESC };
+    rowCells[7] = { v: '', s: S.FORMULA_DESC };
+    rowCells[8] = { v: '', s: S.FORMULA_DESC };
+    rowCells[9] = mapCell(valCell, S.NUM2);
+    rowCells[10] = { v: unit, s: S.TEXT_L_UNIT };
+    rowCells[11] = limCell ? mapCell(limCell, S.TEXT_C) : { v: '—', s: S.TEXT_C };
+    rowCells[12] = statusCell ? mapCell(statusCell, S.TEXT_C) : { v: '', s: S.TEXT_C };
+    const r = sb.addRow(rowCells, autoH);
+    sb.merge(4, r, 5, r); // D:E Parameter
+    sb.merge(7, r, 9, r); // G:I Formula / Basis
+    return r;
+  };
 
+  let majorSecNum = 0;
   const addSectionHeader = (en, zh) => {
-    sb.addMergedBanner(L(en, zh), S.SEC_HDR, 7, 22);
-    sb.addRow([
-      { v: L('Parameter / Calculation Step', '計算步驟 / 參數'), s: S.TBL_HDR },
-      { v: L('Symbol', '符號'), s: S.TBL_HDR_C },
-      { v: L('Engineering Formula / Code Basis', '工程公式 / 規範依據'), s: S.TBL_HDR },
-      { v: L('Value / Result', '輸入 / 計算數值'), s: S.TBL_HDR_R },
-      { v: L('Unit', '單位'), s: S.TBL_HDR_C },
-      { v: L('Limit / Aux', '限值 / 輔助'), s: S.TBL_HDR_R },
-      { v: L('Status / Clause', '結論 / 條文'), s: S.TBL_HDR_C }
-    ], 22);
+    majorSecNum++;
+    const titleCells = new Array(13).fill(null);
+    titleCells[1] = { v: `${majorSecNum}.0`, s: S.YC_ITEM };
+    titleCells[3] = { v: L(en, zh), s: S.YC_SEC_TITLE };
+    for (let c = 4; c <= 10; c++) titleCells[c] = { v: '', s: S.YC_SEC_TITLE };
+    const rTitle = sb.addRow(titleCells, 21);
+    sb.merge(4, rTitle, 11, rTitle);
+
+    const hdrCells = new Array(13).fill(null);
+    hdrCells[3] = { v: L('Parameter / Calculation Step', '計算步驟 / 參數'), s: S.TBL_HDR };
+    hdrCells[4] = { v: '', s: S.TBL_HDR };
+    hdrCells[5] = { v: L('Sym.', '符號'), s: S.TBL_HDR_C };
+    hdrCells[6] = { v: L('Formula / Code Basis', '工程公式 / 規範依據'), s: S.TBL_HDR_R };
+    hdrCells[7] = { v: '', s: S.TBL_HDR_R };
+    hdrCells[8] = { v: '', s: S.TBL_HDR_R };
+    hdrCells[9] = { v: L('Value', '數值'), s: S.TBL_HDR_R };
+    hdrCells[10] = { v: L('Unit', '單位'), s: S.TBL_HDR_C };
+    hdrCells[11] = { v: L('Limit / Aux', '限值 / 輔助'), s: S.TBL_HDR_R };
+    hdrCells[12] = { v: L('Check / Ref', '檢核 / 條文'), s: S.TBL_HDR_C };
+    const rHdr = sb.addRow(hdrCells, 20);
+    sb.merge(4, rHdr, 5, rHdr);
+    sb.merge(7, rHdr, 9, rHdr);
   };
 
   // Shared HK CoP 2013 Stress Block steps (Cl. 6.1.2.4, Fig. 6.1)
@@ -426,111 +777,249 @@ function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
     return { rRho, rDf, rVc };
   };
 
-  // Shared Section D Summary Table + Verdict Patcher + Sign-off
+  // Shared Section 3.0 Summary & Conclusion Table + Top Verdict Patcher + Engineer Sign-Off
   const finalizeSummary = (summaryItems, overallPass, overallMaxUR, governingCheck) => {
-    sb.addBlankRow(8);
-    sb.addMergedBanner(L('UTILIZATION SUMMARY & OVERALL DESIGN VERDICT', '各項驗算應力比匯總與總結'), S.SEC_HDR, 7, 22);
-    sb.addRow([
-      { v: L('Design Check', '驗算項目'), s: S.TBL_HDR },
-      { v: L('Symbol', '符號'), s: S.TBL_HDR_C },
-      { v: L('HK CoP 2013 Clause', '規範條文'), s: S.TBL_HDR },
-      { v: L('Utilization (UR)', '應力比 (UR)'), s: S.TBL_HDR_R },
-      { v: L('UR (%)', '百分比'), s: S.TBL_HDR_R },
-      { v: L('Limit', '限值'), s: S.TBL_HDR_R },
-      { v: L('Result', '驗算結論'), s: S.TBL_HDR_C }
-    ], 22);
+    sb.addBlankRow(6);
+    majorSecNum++;
+    const titleCells = new Array(13).fill(null);
+    titleCells[1] = { v: `${majorSecNum}.0`, s: S.YC_ITEM };
+    titleCells[3] = { v: L('CONCLUSION & UTILIZATION SUMMARY', '總結與各項驗算應力比匯總'), s: S.YC_SEC_TITLE };
+    for (let c = 4; c <= 10; c++) titleCells[c] = { v: '', s: S.YC_SEC_TITLE };
+    const rSumTitle = sb.addRow(titleCells, 21);
+    sb.merge(4, rSumTitle, 11, rSumTitle);
+
+    const hdrCells = new Array(13).fill(null);
+    hdrCells[3] = { v: L('Design Check', '驗算項目'), s: S.TBL_HDR };
+    hdrCells[4] = { v: '', s: S.TBL_HDR };
+    hdrCells[5] = { v: L('Sym.', '符號'), s: S.TBL_HDR_C };
+    hdrCells[6] = { v: L('HK CoP 2013 Clause', '規範條文'), s: S.TBL_HDR };
+    hdrCells[7] = { v: '', s: S.TBL_HDR };
+    hdrCells[8] = { v: '', s: S.TBL_HDR };
+    hdrCells[9] = { v: L('UR', '應力比'), s: S.TBL_HDR_R };
+    hdrCells[10] = { v: L('UR (%)', '百分比'), s: S.TBL_HDR_R };
+    hdrCells[11] = { v: L('Limit', '限值'), s: S.TBL_HDR_R };
+    hdrCells[12] = { v: L('Remark', '結論'), s: S.TBL_HDR_C };
+    const rSumHdr = sb.addRow(hdrCells, 20);
+    sb.merge(4, rSumHdr, 5, rSumHdr);
+    sb.merge(7, rSumHdr, 9, rSumHdr);
 
     const sumFirst = sb.nextRowNum();
     for (const item of summaryItems) {
       const r = sb.nextRowNum();
-      const statusCell = item.naExpr
-        ? { f: `IF(${item.naExpr},"${naWord}",IF(D${r}<=1,"${passWord}","${failWord}"))`, t: 'str', v: item.isNa ? naWord : (item.pass ? passWord : failWord), s: item.isNa ? S.BADGE_INFO : (item.pass ? S.BADGE_PASS : S.BADGE_FAIL) }
-        : { f: `IF(D${r}<=1,"${passWord}","${failWord}")`, t: 'str', v: item.pass ? passWord : failWord, s: item.pass ? S.BADGE_PASS : S.BADGE_FAIL };
-      sb.addRow([
-        { v: item.name, s: S.TEXT_BOLD },
-        { v: item.sym, s: S.SYM },
-        { v: item.clause, s: S.TEXT },
-        { f: item.ref, v: item.val, s: item.isNa ? S.NUM3 : urStyle(S, item.val) },
-        { f: `D${r}`, v: item.val, s: item.isNa ? S.NUM3 : pctStyle(S, item.val) },
-        { v: 1.0, s: S.NUM3 },
-        statusCell
-      ], 21);
+      const remappedRef = remapSheet1Formula(item.ref);
+      const remappedNa = item.naExpr ? remapSheet1Formula(item.naExpr) : null;
+      const statusCell = remappedNa
+        ? { f: `IF(${remappedNa},"${naWord}",IF(J${r}<=1,"${passWord}","${failWord}"))`, t: 'str', v: item.isNa ? naWord : (item.pass ? passWord : failWord), s: item.isNa ? S.BADGE_INFO : (item.pass ? S.BADGE_PASS : S.BADGE_FAIL) }
+        : { f: `IF(J${r}<=1,"${passWord}","${failWord}")`, t: 'str', v: item.pass ? passWord : failWord, s: item.pass ? S.BADGE_PASS : S.BADGE_FAIL };
+      const rowCells = new Array(13).fill(null);
+      rowCells[3] = { v: item.name, s: S.TEXT_BOLD };
+      rowCells[4] = { v: '', s: S.TEXT_BOLD };
+      rowCells[5] = { v: item.sym, s: S.SYM };
+      rowCells[6] = { v: item.clause, s: S.TEXT };
+      rowCells[7] = { v: '', s: S.TEXT };
+      rowCells[8] = { v: '', s: S.TEXT };
+      rowCells[9] = { f: remappedRef, v: item.val, s: item.isNa ? S.NUM3 : urStyle(S, item.val) };
+      rowCells[10] = { f: `J${r}`, v: item.val, s: item.isNa ? S.NUM3 : pctStyle(S, item.val) };
+      rowCells[11] = { v: 1.0, s: S.NUM3 };
+      rowCells[12] = statusCell;
+      sb.addRow(rowCells, 20);
+      sb.merge(4, r, 5, r);
+      sb.merge(7, r, 9, r);
     }
     const sumLast = sb.nextRowNum() - 1;
 
     const rTotal = sb.nextRowNum();
-    const govF = `INDEX(A${sumFirst}:A${sumLast},MATCH(MAX(D${sumFirst}:D${sumLast}),D${sumFirst}:D${sumLast},0))`;
-    sb.addRow([
-      { v: L('OVERALL GOVERNING UTILIZATION', '整體控制應力比與總結'), s: S.TOTAL_LBL },
-      { v: 'UR_max', s: S.TOTAL_C },
-      { f: govF, t: 'str', v: governingCheck, s: S.TOTAL_LBL },
-      { f: `MAX(D${sumFirst}:D${sumLast})`, v: overallMaxUR, s: overallPass ? S.TOTAL_UR_PASS : S.TOTAL_UR_FAIL },
-      { f: `D${rTotal}`, v: overallMaxUR, s: overallPass ? S.TOTAL_PCT_PASS : S.TOTAL_PCT_FAIL },
-      { v: 1.0, s: S.TOTAL_C },
-      { f: `IF(D${rTotal}<=1,"${overallPassText}","${overallFailText}")`, t: 'str', v: overallPass ? overallPassText : overallFailText, s: overallPass ? S.BANNER_PASS : S.BANNER_FAIL }
-    ], 25);
+    const govF = `INDEX(D${sumFirst}:D${sumLast},MATCH(MAX(J${sumFirst}:J${sumLast}),J${sumFirst}:J${sumLast},0))`;
+    const totCells = new Array(13).fill(null);
+    totCells[3] = { v: L('OVERALL GOVERNING UTILIZATION', '整體控制應力比與總結'), s: S.TOTAL_LBL };
+    totCells[4] = { v: '', s: S.TOTAL_LBL };
+    totCells[5] = { v: 'UR_max', s: S.TOTAL_C };
+    totCells[6] = { f: govF, t: 'str', v: governingCheck, s: S.TOTAL_LBL };
+    totCells[7] = { v: '', s: S.TOTAL_LBL };
+    totCells[8] = { v: '', s: S.TOTAL_LBL };
+    totCells[9] = { f: `MAX(J${sumFirst}:J${sumLast})`, v: overallMaxUR, s: overallPass ? S.TOTAL_UR_PASS : S.TOTAL_UR_FAIL };
+    totCells[10] = { f: `J${rTotal}`, v: overallMaxUR, s: overallPass ? S.TOTAL_PCT_PASS : S.TOTAL_PCT_FAIL };
+    totCells[11] = { v: 1.0, s: S.TOTAL_C };
+    totCells[12] = { f: `IF(J${rTotal}<=1,"${overallPassText}","${overallFailText}")`, t: 'str', v: overallPass ? overallPassText : overallFailText, s: overallPass ? S.BANNER_PASS : S.BANNER_FAIL };
+    sb.addRow(totCells, 28);
+    sb.merge(4, rTotal, 5, rTotal);
+    sb.merge(7, rTotal, 9, rTotal);
 
-    // Patch top verdict banner
-    sb.rows[rVerdict - 1].cells[1] = { f: `IF(D${rTotal}<=1,"${overallPassText}","${overallFailText}")`, t: 'str', v: overallPass ? overallPassText : overallFailText, s: overallPass ? S.BANNER_PASS : S.BANNER_FAIL };
-    sb.rows[rVerdict - 1].cells[4] = { f: `D${rTotal}`, v: overallMaxUR, s: urStyle(S, overallMaxUR) };
-    sb.rows[rVerdict - 1].cells[6] = { f: `C${rTotal}`, t: 'str', v: governingCheck, s: S.TEXT_C };
+    // Patch Row 6 top verdict strip (G6 = governing, J6 = Max UR, M6 = O.K. / NOT O.K.)
+    sb.rows[rVerdict - 1].cells[6] = { f: `G${rTotal}`, t: 'str', v: governingCheck, s: S.TEXT_BOLD };
+    sb.rows[rVerdict - 1].cells[9] = { f: `J${rTotal}`, v: overallMaxUR, s: urStyle(S, overallMaxUR) };
+    sb.rows[rVerdict - 1].cells[12] = { f: `IF(J${rTotal}<=1,"${overallPassText}","${overallFailText}")`, t: 'str', v: overallPass ? overallPassText : overallFailText, s: overallPass ? S.BANNER_PASS : S.BANNER_FAIL };
 
-    sb.addBlankRow(10);
-    const rSign = sb.addRow([
-      { v: L('Prepared By', '計算人員'), s: S.LABEL }, { v: '', s: S.TEXT }, { v: '', s: S.TEXT },
-      { v: L('Checked By', '校核人員'), s: S.LABEL }, { v: '', s: S.TEXT },
-      { v: L('Date', '日期'), s: S.LABEL }, { v: today, s: S.TEXT_C }
-    ], 24);
-    sb.merge(2, rSign, 3, rSign);
+    sb.addBlankRow(8);
+    const signCells = new Array(13).fill(null);
+    signCells[3] = { v: L('Prepared By:', '計算人員：'), s: S.LABEL };
+    signCells[4] = { v: '', s: S.TEXT };
+    signCells[5] = { v: '', s: S.TEXT };
+    signCells[6] = { v: L('Checked By:', '校核人員：'), s: S.LABEL };
+    signCells[7] = { v: '', s: S.LABEL };
+    signCells[8] = { v: '', s: S.TEXT };
+    signCells[9] = { v: `${L('Date:', '日期：')} ${today}`, s: S.LABEL };
+    signCells[10] = { v: '', s: S.LABEL };
+    signCells[11] = { v: L('Status:', '結論：'), s: S.LABEL };
+    signCells[12] = { f: `M${rTotal}`, t: 'str', v: overallPass ? overallPassText : overallFailText, s: overallPass ? S.BADGE_PASS : S.BADGE_FAIL };
+    const rSign = sb.addRow(signCells, 24);
+    sb.merge(5, rSign, 6, rSign);
+    sb.merge(7, rSign, 8, rSign);
+    sb.merge(10, rSign, 11, rSign);
 
     return { rRef, rTotal };
   };
 
-  return { sb, L, passWord, failWord, naWord, addStep, addSectionHeader, addStressBlockSteps, addVcSteps, finalizeSummary };
+  return { sb, S, L, passWord, failWord, naWord, projTitle, structTitle, addStep, addSectionHeader, addStressBlockSteps, addVcSteps, finalizeSummary };
 }
 
+// ==================== YC STYLE SCHEDULE & CONCLUSION SHEET (SHEET 2 FOR BEAM/SLAB/PUNCH/FOOT/STAIR/TANK) ====================
 function buildScheduleSheet(sheet1Name, headers, rowSpecs, lang, S) {
+  const styleReg = S._reg;
+  const meta = styleReg._lastMeta || {};
   const isZh = lang === 'zh';
   const L = (en, zh) => (isZh ? zh : en);
+  const passWord = L('O.K.', '合格 (O.K.)');
+  const failWord = L('NOT O.K.', '不足 (NOT O.K.)');
   const sh1 = `'${sheet1Name.replace(/'/g, "''")}'`;
-  const widths = headers.map((_, i) => i === 0 ? 26 : i === 1 ? 18 : 13);
-  const sb = new SheetBuilder(widths);
-  sb.addMergedBanner(L('MEMBER SCHEDULE RECORD (LIVE-LINKED TO CALC SHEET)', '構件設計匯總記錄（實時聯動計算書公式）'), S.TITLE, headers.length, 24);
-  sb.addRow(headers.map(h => ({ v: h, s: S.TBL_HDR_C })), 22);
-  sb.addRow(rowSpecs(sh1), 22);
-  return sb.toXml('landscape', false);
+
+  const sb = new SheetBuilder(YC_COL_WIDTHS, styleReg, { colStart: 2, colEnd: 13, hasDividers: true, fitOnePage: true });
+  sb.addYcTitleBlock({
+    projectText: meta.projTitle || L('HKBD CoP Concrete 2013 — Member Schedule', '香港屋宇署混凝土守則 2013 — 構件匯總'),
+    projectFormula: `${sh1}!F2`,
+    structureText: meta.structTitle || 'RC-1',
+    structureFormula: `${sh1}!F3`,
+    pageNum: 2,
+    lang,
+    totalCols: 13
+  });
+
+  sb.addBlankRow(6);
+  const sec1 = new Array(13).fill(null);
+  sec1[1] = { v: '1.0', s: S.YC_ITEM };
+  sec1[3] = { v: L('MEMBER DESIGN SCHEDULE (LIVE-LINKED TO SHEET 1)', '構件設計匯總表（實時聯動第 1 頁計算書）'), s: S.YC_SEC_TITLE };
+  for (let c = 4; c <= 10; c++) sec1[c] = { v: '', s: S.YC_SEC_TITLE };
+  const rSec1 = sb.addRow(sec1, 21);
+  sb.merge(4, rSec1, 11, rSec1);
+
+  const th = new Array(13).fill(null);
+  th[3] = { v: L('Schedule Item', '匯總項目'), s: S.TBL_HDR };
+  for (let c = 4; c <= 6; c++) th[c] = { v: '', s: S.TBL_HDR };
+  th[7] = { v: L('Design Value / Summary (Live Link)', '設計數值 / 摘要（實時公式）'), s: S.TBL_HDR_R };
+  for (let c = 8; c <= 10; c++) th[c] = { v: '', s: S.TBL_HDR_R };
+  th[11] = { v: L('Remark', '備註'), s: S.TBL_HDR_C };
+  th[12] = { v: '', s: S.TBL_HDR_C };
+  const rTh = sb.addRow(th, 20);
+  sb.merge(4, rTh, 7, rTh);
+  sb.merge(8, rTh, 11, rTh);
+  sb.merge(12, rTh, 13, rTh);
+
+  const rawSpecs = rowSpecs(sh1);
+  let rMaxUr = null;
+  for (let idx = 0; idx < headers.length; idx++) {
+    const hdr = headers[idx];
+    const spec = rawSpecs[idx] ? { ...rawSpecs[idx] } : { v: '', s: S.TEXT };
+    const isStatus = idx === headers.length - 1 && /status/i.test(hdr);
+    const isMaxUr = /max ur/i.test(hdr);
+
+    if (isStatus && rMaxUr) {
+      spec.f = `IF(H${rMaxUr}<=1,"${passWord}","${failWord}")`;
+      spec.t = 'str';
+      spec.v = (spec.v && /fail|不足/i.test(String(spec.v))) ? failWord : passWord;
+    } else if (spec.f !== undefined) {
+      spec.f = remapSheet2ToSheet1(spec.f, sh1);
+    }
+
+    const r = sb.nextRowNum();
+    if (isMaxUr) rMaxUr = r;
+    const rowCells = new Array(13).fill(null);
+    rowCells[3] = { v: hdr, s: isMaxUr || isStatus ? S.TEXT_BOLD : S.TEXT };
+    for (let c = 4; c <= 6; c++) rowCells[c] = { v: '', s: rowCells[3].s };
+    rowCells[7] = spec;
+    for (let c = 8; c <= 10; c++) rowCells[c] = { v: '', s: spec.s };
+    if (isMaxUr) {
+      rowCells[11] = { f: `IF(H${r}<=1,"${passWord}","${failWord}")`, t: 'str', v: (spec.v <= 1) ? passWord : failWord, s: (spec.v <= 1) ? S.BADGE_PASS : S.BADGE_FAIL };
+    } else {
+      rowCells[11] = { v: isStatus ? L('Overall Check', '整體檢核') : L('Sheet 1 Link', '聯動第 1 頁'), s: S.TEXT_C };
+    }
+    rowCells[12] = { v: '', s: rowCells[11].s };
+    sb.addRow(rowCells, 20);
+    sb.merge(4, r, 7, r);
+    sb.merge(8, r, 11, r);
+    sb.merge(12, r, 13, r);
+  }
+
+  sb.addBlankRow(10);
+  const sec2 = new Array(13).fill(null);
+  sec2[1] = { v: '2.0', s: S.YC_ITEM };
+  sec2[3] = { v: L('CONCLUSION', '設計結論'), s: S.YC_SEC_TITLE };
+  for (let c = 4; c <= 10; c++) sec2[c] = { v: '', s: S.YC_SEC_TITLE };
+  const rSec2 = sb.addRow(sec2, 21);
+  sb.merge(4, rSec2, 11, rSec2);
+
+  const concRow = new Array(13).fill(null);
+  const isPassFinal = rawSpecs[rawSpecs.length - 2] ? Number(rawSpecs[rawSpecs.length - 2].v) <= 1 : true;
+  concRow[3] = {
+    f: rMaxUr
+      ? `IF(H${rMaxUr}<=1,"${L('All structural design checks comply with HKBD CoP Concrete 2013 requirements (Max UR = ', '全部結構驗算均滿足香港屋宇署 2013 混凝土守則要求（最大應力比 = ')}"&FIXED(H${rMaxUr},3,TRUE)&").","${L('Design fails one or more HKBD CoP Concrete 2013 checks (Max UR = ', '設計未能滿足香港屋宇署 2013 混凝土守則要求（最大應力比 = ')}"&FIXED(H${rMaxUr},3,TRUE)&"). Revise section or reinforcement.")`
+      : undefined,
+    t: 'str',
+    v: isPassFinal
+      ? L('All structural design checks comply with HKBD CoP Concrete 2013 requirements.', '全部結構驗算均滿足香港屋宇署 2013 混凝土守則要求。')
+      : L('Design fails one or more HKBD CoP Concrete 2013 checks. Revise section or reinforcement.', '設計未能滿足香港屋宇署 2013 混凝土守則要求，請調整截面或配筋。'),
+    s: S.NOTE
+  };
+  for (let c = 4; c <= 10; c++) concRow[c] = { v: '', s: S.NOTE };
+  concRow[11] = rMaxUr
+    ? { f: `IF(H${rMaxUr}<=1,"${passWord}","${failWord}")`, t: 'str', v: isPassFinal ? passWord : failWord, s: isPassFinal ? S.BANNER_PASS : S.BANNER_FAIL }
+    : { v: passWord, s: S.BANNER_PASS };
+  concRow[12] = { v: '', s: concRow[11].s };
+  const rConc = sb.addRow(concRow, 32);
+  sb.merge(4, rConc, 11, rConc);
+  sb.merge(12, rConc, 13, rConc);
+
+  return sb.toXml('portrait', false);
 }
 
 // ==================== LIVE STRAIN-COMPATIBILITY N-M ENVELOPE SHEET (COLUMN & WALL) ====================
 function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
-  // config: Array<{ title, bRef, hRef, fcdRef, lamRef, ecuRef, fydRef, layers: Array<{distExpr, areaExpr, distVal, areaVal}>, env }>
+  const styleReg = S._reg;
+  const meta = styleReg._lastMeta || {};
   const isZh = lang === 'zh';
   const L = (en, zh) => (isZh ? zh : en);
   const sh1 = `'${sheet1Name.replace(/'/g, "''")}'`;
   const xRatios = [0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.82, 0.90, 1.00, 1.15, 1.35, 1.65, 2.20];
 
-  let maxCols = 8;
+  let maxCols = 13;
   for (const cfg of config) maxCols = Math.max(maxCols, 7 + cfg.layers.length * 2);
-  const widths = [10, 12, 12, 12, 12, 13, 13];
-  while (widths.length < maxCols) widths.push(11);
+  const widths = [10, 12, 12, 12, 12, 13, 13, 14, 14, 14, 14, 14.5, 14.5];
+  while (widths.length < maxCols) widths.push(14.5);
 
-  const sb = new SheetBuilder(widths);
-  sb.addMergedBanner(L('LIVE STRAIN-COMPATIBILITY N–M INTERACTION ENVELOPE (100% EXCEL FORMULAS)', '精確應變協調 N–M 相關曲線計算表（100% Excel 實時公式）'), S.TITLE, maxCols, 24);
+  const sb = new SheetBuilder(widths, styleReg, { colStart: 1, colEnd: maxCols, hasDividers: false, fitOnePage: false });
+  sb.addYcTitleBlock({
+    projectText: meta.projTitle || L('HKBD CoP Concrete 2013 — N-M Envelope', '香港屋宇署混凝土守則 2013 — N-M 曲線'),
+    projectFormula: `${sh1}!F2`,
+    structureText: meta.structTitle || 'RC-1',
+    structureFormula: `${sh1}!F3`,
+    pageNum: 2,
+    lang,
+    totalCols: maxCols
+  });
 
   const ranges = [];
   for (const cfg of config) {
     sb.addBlankRow(6);
-    sb.addMergedBanner(cfg.title, S.SEC_HDR, maxCols, 21);
+    sb.addMergedBanner(cfg.title, S.TITLE, maxCols, 21);
     const nL = cfg.layers.length;
 
-    // Layer distance row & area row (live formulas from Sheet 1!)
+    // Layer distance row & area row (live formulas from Sheet 1, remapped to YC cols!)
     const rDist = sb.nextRowNum();
     const distCells = [
       { v: L('Layer d_i (mm)', '鋼筋層位置 d_i'), s: S.LABEL }, { v: '', s: S.LABEL }, { v: '', s: S.LABEL },
-      { v: 'B (mm)', s: S.LABEL }, { f: `${sh1}!${cfg.bRef}`, v: cfg.bVal, s: S.NUM1 },
-      { v: 'H (mm)', s: S.LABEL }, { f: `${sh1}!${cfg.hRef}`, v: cfg.hVal, s: S.NUM1 }
+      { v: 'B (mm)', s: S.LABEL }, { f: `${sh1}!${remapSingleSheet1Ref(cfg.bRef)}`, v: cfg.bVal, s: S.NUM1 },
+      { v: 'H (mm)', s: S.LABEL }, { f: `${sh1}!${remapSingleSheet1Ref(cfg.hRef)}`, v: cfg.hVal, s: S.NUM1 }
     ];
-    for (let i = 0; i < nL; i++) distCells.push({ f: cfg.layers[i].distExpr(sh1), v: cfg.layers[i].distVal, s: S.NUM1 });
+    for (let i = 0; i < nL; i++) distCells.push({ f: remapSheet2ToSheet1(cfg.layers[i].distExpr(sh1), sh1), v: cfg.layers[i].distVal, s: S.NUM1 });
     sb.addRow(distCells, 20);
 
     const rArea = sb.nextRowNum();
@@ -539,10 +1028,9 @@ function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
       { v: 'Asc (mm²)', s: S.LABEL }, { f: `SUM(${colLetter(8)}${rArea}:${colLetter(7 + nL)}${rArea})`, v: cfg.AscVal, s: S.NUM1 },
       { v: 'Ac (mm²)', s: S.LABEL }, { f: `E${rDist}*G${rDist}`, v: cfg.bVal * cfg.hVal, s: S.NUM0 }
     ];
-    for (let i = 0; i < nL; i++) areaCells.push({ f: cfg.layers[i].areaExpr(sh1), v: cfg.layers[i].areaVal, s: S.NUM1 });
+    for (let i = 0; i < nL; i++) areaCells.push({ f: remapSheet2ToSheet1(cfg.layers[i].areaExpr(sh1), sh1), v: cfg.layers[i].areaVal, s: S.NUM1 });
     sb.addRow(areaCells, 20);
 
-    // Table column headers
     const hdrs = [
       { v: 'x / H', s: S.TBL_HDR_C },
       { v: 'N (kN)', s: S.TBL_HDR_R },
@@ -557,16 +1045,15 @@ function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
     sb.addRow(hdrs, 21);
 
     const firstDataRow = sb.nextRowNum();
-    const fcdR = `${sh1}!${cfg.fcdRef}`;
-    const lamR = `${sh1}!${cfg.lamRef}`;
-    const ecuR = `${sh1}!${cfg.ecuRef}`;
-    const fydR = `${sh1}!${cfg.fydRef}`;
+    const fcdR = `${sh1}!${remapSingleSheet1Ref(cfg.fcdRef)}`;
+    const lamR = `${sh1}!${remapSingleSheet1Ref(cfg.lamRef)}`;
+    const ecuR = `${sh1}!${remapSingleSheet1Ref(cfg.ecuRef)}`;
+    const fydR = `${sh1}!${remapSingleSheet1Ref(cfg.fydRef)}`;
     const fStartCol = colLetter(8);
     const fEndCol = colLetter(7 + nL);
     const mStartCol = colLetter(8 + nL);
     const mEndCol = colLetter(7 + 2 * nL);
 
-    // Row 1: Pure Tension anchor (-fyd * Asc / 1000, M = 0)
     sb.addRow([
       { v: 'Tension', s: S.TEXT_C },
       { f: `-(${fydR}*E${rArea})/1000`, v: cfg.env.points[0].N, s: S.NUM1 },
@@ -577,12 +1064,11 @@ function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
       { f: `0*G${rDist}`, v: 0, s: S.NUM1 }
     ], 19);
 
-    // Rows 2..24: 23 strain-compatibility neutral axis depths
     for (let k = 0; k < xRatios.length; k++) {
       const ratio = xRatios[k];
       const r = sb.nextRowNum();
       const rowCells = [
-        { v: ratio, s: S.INP_2 }, // sweep grid parameter
+        { v: ratio, s: S.INP_2 },
         { f: `F${r}+SUM(${fStartCol}${r}:${fEndCol}${r})/1000`, v: 0, s: S.NUM1_BOLD },
         { f: `MAX(0,G${r}+SUM(${mStartCol}${r}:${mEndCol}${r})/1000000)`, v: 0, s: S.NUM1_BOLD },
         { f: `A${r}*G${rDist}`, v: ratio * cfg.hVal, s: S.NUM1 },
@@ -590,7 +1076,6 @@ function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
         { f: `(${fcdR}*E${rDist}*E${r})/1000`, v: 0, s: S.NUM1 },
         { f: `(F${r}*1000*(G${rDist}/2-E${r}/2))/1000000`, v: 0, s: S.NUM1 }
       ];
-      // Rebar layer forces & moments
       for (let i = 0; i < nL; i++) {
         const dc = `${colLetter(8 + i)}${rDist}`;
         const ac = `${colLetter(8 + i)}${rArea}`;
@@ -607,7 +1092,6 @@ function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
       sb.addRow(rowCells, 19);
     }
 
-    // Row 25: Squash Load anchor (Nuz, M = 0)
     sb.addRow([
       { v: 'Squash', s: S.TEXT_C },
       { f: `(${fcdR}*(G${rArea}-E${rArea})+${fydR}*E${rArea})/1000`, v: cfg.env.Nuz_kN, s: S.NUM1_BOLD },
@@ -622,7 +1106,7 @@ function buildNMEnvelopeSheet(sheet1Name, config, lang, S) {
     ranges.push({ firstDataRow, lastDataRow });
   }
 
-  return { xml: sb.toXml('landscape', false), ranges };
+  return { xml: sb.toXml('landscape', false), ranges, printArea: sb.getPrintAreaRef() };
 }
 
 // Helper to add live Excel linear interpolation of Mcap(N) from Sheet 2 N-M Envelope
@@ -984,26 +1468,36 @@ function buildColumnWorkbook(d, res, lang, S) {
 
 // ==================== LIVE CIRCULAR-SEGMENT N-M ENVELOPE SHEET (CIRCULAR COLUMN) ====================
 function buildCircularNMEnvelopeSheet(sheet1Name, cfg, lang, S) {
+  const styleReg = S._reg;
+  const meta = styleReg._lastMeta || {};
   const isZh = lang === 'zh';
   const L = (en, zh) => (isZh ? zh : en);
   const sh1 = `'${sheet1Name.replace(/'/g, "''")}'`;
   const xRatios = [0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.82, 0.90, 1.00, 1.15, 1.35, 1.65, 2.20];
   const nB = cfg.bars.length;
-  const maxCols = 8 + nB * 2;
-  const widths = [10, 12, 12, 11, 11, 10, 12, 12];
-  while (widths.length < maxCols) widths.push(11);
+  const maxCols = Math.max(13, 8 + nB * 2);
+  const widths = [10, 12, 12, 11, 11, 10, 12, 12, 12, 12, 12, 12, 14];
+  while (widths.length < maxCols) widths.push(14);
 
-  const sb = new SheetBuilder(widths);
-  sb.addMergedBanner(L('LIVE CIRCULAR-SEGMENT STRAIN-COMPATIBILITY N–M ENVELOPE (100% EXCEL FORMULAS)', '精確圓缺應變協調 N–M 相關曲線計算表（100% Excel 實時公式）'), S.TITLE, maxCols, 24);
+  const sb = new SheetBuilder(widths, styleReg, { colStart: 1, colEnd: maxCols, hasDividers: false, fitOnePage: false });
+  sb.addYcTitleBlock({
+    projectText: meta.projTitle || L('HKBD CoP Concrete 2013 — Circular Column N-M', '香港屋宇署混凝土守則 2013 — 圓柱 N-M'),
+    projectFormula: `${sh1}!F2`,
+    structureText: meta.structTitle || 'CC-1',
+    structureFormula: `${sh1}!F3`,
+    pageNum: 2,
+    lang,
+    totalCols: maxCols
+  });
   sb.addBlankRow(6);
-  sb.addMergedBanner(cfg.title, S.SEC_HDR, maxCols, 21);
+  sb.addMergedBanner(cfg.title, S.TITLE, maxCols, 21);
 
   const rDist = sb.nextRowNum();
   const distCells = [
     { v: L('Bar d_i (mm)', '鋼筋距離 d_i'), s: S.LABEL },
-    { v: 'D (mm)', s: S.LABEL }, { f: `${sh1}!${cfg.dRef}`, v: cfg.D, s: S.NUM1 },
+    { v: 'D (mm)', s: S.LABEL }, { f: `${sh1}!${remapSingleSheet1Ref(cfg.dRef)}`, v: cfg.D, s: S.NUM1 },
     { v: 'R (mm)', s: S.LABEL }, { f: `C${rDist}/2`, v: cfg.D / 2, s: S.NUM1 },
-    { v: 'rs (mm)', s: S.LABEL }, { f: `${sh1}!${cfg.rsRef}`, v: cfg.rs, s: S.NUM1 },
+    { v: 'rs (mm)', s: S.LABEL }, { f: `${sh1}!${remapSingleSheet1Ref(cfg.rsRef)}`, v: cfg.rs, s: S.NUM1 },
     { v: 'd_i →', s: S.LABEL }
   ];
   for (let i = 0; i < nB; i++) {
@@ -1029,7 +1523,7 @@ function buildCircularNMEnvelopeSheet(sheet1Name, cfg, lang, S) {
   ];
   for (let i = 0; i < nB; i++) {
     areaCells.push({
-      f: `${sh1}!${cfg.aBarRef}`,
+      f: `${sh1}!${remapSingleSheet1Ref(cfg.aBarRef)}`,
       v: +cfg.bars[i].area.toFixed(1),
       s: S.NUM1
     });
@@ -1051,10 +1545,10 @@ function buildCircularNMEnvelopeSheet(sheet1Name, cfg, lang, S) {
   sb.addRow(hdrs, 21);
 
   const firstDataRow = sb.nextRowNum();
-  const fcdR = `${sh1}!${cfg.fcdRef}`;
-  const lamR = `${sh1}!${cfg.lamRef}`;
-  const ecuR = `${sh1}!${cfg.ecuRef}`;
-  const fydR = `${sh1}!${cfg.fydRef}`;
+  const fcdR = `${sh1}!${remapSingleSheet1Ref(cfg.fcdRef)}`;
+  const lamR = `${sh1}!${remapSingleSheet1Ref(cfg.lamRef)}`;
+  const ecuR = `${sh1}!${remapSingleSheet1Ref(cfg.ecuRef)}`;
+  const fydR = `${sh1}!${remapSingleSheet1Ref(cfg.fydRef)}`;
 
   // Row 1: Pure Tension anchor
   sb.addRow([
@@ -1692,9 +2186,10 @@ function buildWaterTankWorkbook(d, res, lang, S) {
   return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
 }
 
-// ==================== WORKBOOK PACKAGING ====================
+// ==================== WORKBOOK PACKAGING (YC STYLE WITH PRINT_AREA & FULLCALCONLOAD) ====================
 export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
-  const { S, stylesXml } = buildStylesRegistry();
+  const styleReg = buildStylesRegistry();
+  const S = styleReg.S;
   let built;
   if (moduleName === 'beam') built = buildBeamWorkbook(inputs, result, lang, S);
   else if (moduleName === 'slab') built = buildSlabWorkbook(inputs, result, lang, S);
@@ -1707,6 +2202,19 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
   else built = buildWaterTankWorkbook(inputs, result, lang, S);
 
   const { sheetNames, sheetsXml } = built;
+  // Serialize styles.xml AFTER sheets are built so all YC frame composite borders are emitted
+  const stylesXml = styleReg.toXml();
+
+  // Compute Print_Area for each sheet from its <dimension ref="A1:ColRow"/>
+  const extractPrintArea = (xml, sName, colStartLetter) => {
+    const m = xml.match(/<dimension ref="A1:([A-Z]+)(\d+)"\/>/);
+    const endCol = m ? m[1] : 'M';
+    const endRow = m ? m[2] : '60';
+    return `'${sName.replace(/'/g, "''")}'!$${colStartLetter}$2:$${endCol}$${endRow}`;
+  };
+  const isWideSheet2 = moduleName === 'column' || moduleName === 'circol' || moduleName === 'wall';
+  const pa1 = extractPrintArea(sheetsXml[0], sheetNames[0], 'B');
+  const pa2 = extractPrintArea(sheetsXml[1], sheetNames[1], isWideSheet2 ? 'A' : 'B');
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -1729,6 +2237,12 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
     <sheet name="${xmlEsc(sheetNames[0])}" sheetId="1" r:id="rId1"/>
     <sheet name="${xmlEsc(sheetNames[1])}" sheetId="2" r:id="rId2"/>
   </sheets>
+  <definedNames>
+    <definedName name="_xlnm.Print_Area" localSheetId="0">${xmlEsc(pa1)}</definedName>
+    <definedName name="_xlnm.Print_Area" localSheetId="1">${xmlEsc(pa2)}</definedName>
+    <definedName name="_xlnm.Print_Titles" localSheetId="0">${xmlEsc(`'${sheetNames[0].replace(/'/g, "''")}'!$2:$4`)}</definedName>
+  </definedNames>
+  <calcPr calcId="191029" fullCalcOnLoad="1"/>
 </workbook>`;
 
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

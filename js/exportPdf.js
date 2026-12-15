@@ -12,7 +12,7 @@ const SYMBOL_MAP = {
   '\u2264': '<=', '\u2265': '>=', '\u2260': '!=', '\u2248': '~=', '\u2192': '->',
   '\u2014': ' - ', '\u2013': '-', '\u2212': '-', '\u2018': "'", '\u2019': "'",
   '\u201C': '"', '\u201D': '"', '\u2022': '-', '\u221A': 'sqrt', '\u222B': 'int',
-  '\u03BB': 'lam', '\u03C6': 'phi', '\u03D5': 'phi', '\u03B5': 'eps', '\u03B7': 'eta',
+  '\u03BB': 'lam', '\u03C6': 'phi', '\u03D5': 'phi', '\u03B5': 'eps', '\u03BC': 'u', '\u03B7': 'eta',
   '\u03B4': 'delta', '\u0394': 'd', '\u03B1': 'alpha', '\u03B2': 'beta', '\u03B3': 'gamma',
   '\u03C1': 'rho', '\u03C4': 'tau', '\u03C3': 'sigma', '\u03B8': 'theta', '\u03C0': 'pi',
   '\u03A3': 'Sum', '\u00D8': 'Dia ', '\u2300': 'Dia ', '\u2032': "'",
@@ -348,161 +348,153 @@ function assemblePdfBytes(pages, images = []) {
   return out;
 }
 
-// ==================== GENERIC STRUCTURED CALCULATION SHEET PDF BUILDER ====================
-function measureCardHeight(card, cardW) {
-  let h = 22; // header
-  if (Number.isFinite(card.ur)) h += 11;
-  const rows = card.rows || [];
-  const cols = card.headers && card.headers.length ? card.headers.length : (rows[0]?.length || 2);
-  if (card.headers && card.headers.length && cols >= 3) h += 12.5;
+// ==================== YC STYLE HONG KONG ENGINEERING CALCULATION SHEET PDF BUILDER ====================
+// Exact visual mirror of the YC Style A4 Portrait Excel Sheet (KEWISK Header, Medium Black Outer Frame,
+// Continuous Item | Calculation | Remark Vertical Dividers, Light-Blue #EAF4FC Inputs, O.K. / NOT O.K. Remarks).
 
-  for (const row of rows) {
-    if (cols <= 2) {
-      const lbl = cleanPdfText(row[0] || '');
-      const val = cleanPdfText(row[1] || '');
-      const valW = Math.min(cardW * 0.56, measureText(val, 6.7, 'F4') + 6);
-      const lblLines = wrapText(lbl, Math.max(55, cardW - 18 - valW), 6.7, 'F1');
-      const valLines = wrapText(val, Math.max(55, cardW * 0.56), 6.7, 'F4');
-      h += Math.max(lblLines.length, valLines.length) * 8.9 + 2.8;
-    } else if (cols === 3) {
-      const c1W = cardW * 0.30, c2W = cardW * 0.42, c3W = cardW * 0.24;
-      const l1 = wrapText(row[0] || '', c1W - 4, 6.5, 'F1').length;
-      const l2 = wrapText(row[1] || '', c2W - 4, 6.3, 'F3').length;
-      const l3 = wrapText(row[2] || '', c3W - 4, 6.6, 'F4').length;
-      h += Math.max(l1, l2, l3) * 8.5 + 3.0;
-    } else {
-      const cw = (cardW - 14) / cols;
-      let maxL = 1;
-      for (let c = 0; c < cols; c++) {
-        maxL = Math.max(maxL, wrapText(row[c] || '', cw - 4, 6.0, 'F1').length);
-      }
-      h += maxL * 8.0 + 3.0;
-    }
-  }
-  if (card.note) {
-    const nLines = wrapText(card.note, cardW - 20, 6.4, 'F1');
-    h += nLines.length * 8.2 + 7;
-  }
-  return h + 6;
+const YC_X0 = 28;
+const YC_X1 = PAGE_W - 28;        // 567.28
+const YC_Y0 = 26;
+const YC_Y1 = PAGE_H - 26;        // 815.89
+const YC_W = YC_X1 - YC_X0;       // 539.28
+const YC_ITEM_X = YC_X0 + 36;     // 64.0  (Item column width = 36 pt)
+const YC_REM_X = YC_X1 - 94;      // 473.28 (Remark column width = 94 pt)
+const YC_CALC_L = YC_ITEM_X + 7;  // 71.0
+const YC_CALC_R = YC_REM_X - 7;   // 466.28
+const YC_CALC_W = YC_CALC_R - YC_CALC_L; // 395.28
+const YC_REM_W = YC_X1 - YC_REM_X - 8;   // 86.0
+const YC_HDR_BOT = YC_Y0 + 58;    // 84.0 (40pt title block + 18pt gray column header)
+
+function formatYcMonthYear(dateStr) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})/);
+  if (m) return `${parseInt(m[2], 10)}/${m[1]}`;
+  const d = new Date();
+  return `${d.getMonth() + 1}/${d.getFullYear()}`;
 }
 
-function drawCard(page, card, x, y, w, h) {
-  const bType = card.badgeType || 'info';
-  const borderCol = bType === 'fail' ? '#FCA5A5' : '#CBD5E1';
-  page.rect(x, y, w, h, { fill: '#FFFFFF', stroke: borderCol, lw: 0.7 });
-  page.rect(x, y, w, 19.5, { fill: '#F8FAFC', stroke: borderCol, lw: 0.5 });
+function drawYcPageFrame(page, { projectTitle, structureTitle, monthYear, pageNum, totalPages, isZh }) {
+  const logoR = YC_X0 + 134; // 162
+  const metaLblW = 48;
+  const metaValX = logoR + metaLblW; // 210
+  const dateLblW = 30;
+  const dateValX = YC_REM_X + dateLblW; // 503.28
+  const rowH = 20;
+  const yRow2 = YC_Y0 + rowH;      // 46
+  const yRow3 = YC_Y0 + 2 * rowH;  // 66
 
-  const badgeTxt = cleanPdfText(card.badge || '');
-  const bW = badgeTxt ? Math.max(32, measureText(badgeTxt, 6.6, 'F2') + 10) : 0;
-  const maxTitleW = w - 16 - (bW ? bW + 6 : 0);
+  // Header backgrounds
+  page.rect(YC_X0, YC_Y0, YC_W, 40, { fill: '#FFFFFF' });
+  page.rect(logoR, YC_Y0, metaLblW, 40, { fill: '#F9FAFB' });
+  page.rect(metaValX, yRow2, YC_REM_X - metaValX, rowH, { fill: '#EAF4FC' });
+  page.rect(YC_REM_X, YC_Y0, dateLblW, 40, { fill: '#F9FAFB' });
+  // Gray Row 4: Item | Calculation | Remark
+  page.rect(YC_X0, yRow3, YC_W, 18, { fill: '#E5E7EB' });
 
-  const titleTxt = truncateText(card.title || 'Check', maxTitleW, 7.6, 'F2');
-  page.text(titleTxt, x + 7, y + 9.0, { size: 7.6, font: 'F2', color: '#0F172A' });
+  // Internal title block lines (thin solid black)
+  page.line(logoR, YC_Y0, logoR, yRow3, { stroke: '#000000', lw: 0.6 });
+  page.line(metaValX, YC_Y0, metaValX, yRow3, { stroke: '#000000', lw: 0.6 });
+  page.line(YC_REM_X, YC_Y0, YC_REM_X, yRow3, { stroke: '#000000', lw: 0.6 });
+  page.line(dateValX, YC_Y0, dateValX, yRow3, { stroke: '#000000', lw: 0.6 });
+  page.line(logoR, yRow2, YC_X1, yRow2, { stroke: '#000000', lw: 0.6 });
+  page.line(YC_X0, yRow3, YC_X1, yRow3, { stroke: '#000000', lw: 0.6 });
+  page.line(YC_X0, YC_HDR_BOT, YC_X1, YC_HDR_BOT, { stroke: '#000000', lw: 0.7 });
 
-  const clauseTxt = truncateText(card.clause || '', maxTitleW, 6.1, 'F3');
-  if (clauseTxt) page.text(clauseTxt, x + 7, y + 16.8, { size: 6.1, font: 'F3', color: '#64748B' });
+  // Continuous Item | Calculation | Remark vertical dividers from Row 4 down to bottom frame
+  page.line(YC_ITEM_X, yRow3, YC_ITEM_X, YC_Y1, { stroke: '#000000', lw: 0.6 });
+  page.line(YC_REM_X, yRow3, YC_REM_X, YC_Y1, { stroke: '#000000', lw: 0.6 });
 
-  if (badgeTxt) {
-    const pal = {
-      pass: { bg: '#DCFCE7', fg: '#15803D', bd: '#86EFAC' },
-      fail: { bg: '#FEE2E2', fg: '#B91C1C', bd: '#FCA5A5' },
-      warn: { bg: '#FEF3C7', fg: '#B45309', bd: '#FCD34D' },
-      info: { bg: '#EFF6FF', fg: '#1D4ED8', bd: '#BFDBFE' }
-    }[bType] || { bg: '#EFF6FF', fg: '#1D4ED8', bd: '#BFDBFE' };
-    page.rect(x + w - bW - 6, y + 3.8, bW, 11.8, { fill: pal.bg, stroke: pal.bd, lw: 0.5 });
-    page.text(badgeTxt, x + w - bW / 2 - 6, y + 11.9, { size: 6.6, font: 'F2', color: pal.fg, align: 'center' });
+  // Outer medium solid black perimeter
+  page.rect(YC_X0, YC_Y0, YC_W, YC_Y1 - YC_Y0, { stroke: '#000000', lw: 1.4 });
+
+  // KEWISK Firm Block
+  const logoCx = (YC_X0 + logoR) / 2;
+  page.text('KEWISK', logoCx, YC_Y0 + 16.5, { size: 11.0, font: 'F2', color: '#0F2942', align: 'center' });
+  page.text('Kewisk Engineering &', logoCx, YC_Y0 + 26.5, { size: 6.4, font: 'F2', color: '#0F2942', align: 'center' });
+  page.text('Consulting Co. Ltd.', logoCx, YC_Y0 + 34.5, { size: 6.4, font: 'F2', color: '#0F2942', align: 'center' });
+
+  // Project & Structure metadata
+  page.text(isZh ? '項目:' : 'Project:', logoR + 5, YC_Y0 + 12.8, { size: 7.4, font: 'F2', color: '#0F172A' });
+  page.text(truncateText(projectTitle, YC_REM_X - metaValX - 10, 7.6, 'F2'), metaValX + 5, YC_Y0 + 12.8, { size: 7.6, font: 'F2', color: '#0F172A' });
+
+  page.text(isZh ? '結構:' : 'Structure:', logoR + 5, yRow2 + 12.8, { size: 7.4, font: 'F2', color: '#0F172A' });
+  page.text(truncateText(structureTitle, YC_REM_X - metaValX - 10, 7.6, 'F2'), metaValX + 5, yRow2 + 12.8, { size: 7.6, font: 'F2', color: '#0F2942' });
+
+  // Date & Page
+  page.text(isZh ? '日期:' : 'Date:', YC_REM_X + 4, YC_Y0 + 12.8, { size: 7.2, font: 'F2', color: '#0F172A' });
+  page.text(monthYear, (dateValX + YC_X1) / 2, YC_Y0 + 12.8, { size: 7.4, font: 'F1', color: '#0F172A', align: 'center' });
+
+  page.text(isZh ? '頁數:' : 'Page:', YC_REM_X + 4, yRow2 + 12.8, { size: 7.2, font: 'F2', color: '#0F172A' });
+  const pgTxt = `Page ${pageNum} of ${totalPages}`;
+  page.text(pgTxt, (dateValX + YC_X1) / 2, yRow2 + 12.8, { size: 7.2, font: 'F1', color: '#0F172A', align: 'center' });
+
+  // Row 4 Column Headers: Item | Calculation | Remark
+  page.text(isZh ? '項目' : 'Item', (YC_X0 + YC_ITEM_X) / 2, yRow3 + 12.2, { size: 8.2, font: 'F2', color: '#0F172A', align: 'center' });
+  page.text(isZh ? '計算內容 Calculation' : 'Calculation', (YC_ITEM_X + YC_REM_X) / 2, yRow3 + 12.2, { size: 8.4, font: 'F2', color: '#0F172A', align: 'center' });
+  page.text(isZh ? '備註 Remark' : 'Remark', (YC_REM_X + YC_X1) / 2, yRow3 + 12.2, { size: 8.2, font: 'F2', color: '#0F172A', align: 'center' });
+}
+
+function drawYcSectionHeading(page, y, itemNum, titleText, remarkText = '', isMajor = true) {
+  if (itemNum) {
+    page.text(itemNum, (YC_X0 + YC_ITEM_X) / 2, y + 10.5, { size: isMajor ? 8.8 : 8.2, font: 'F2', color: '#000000', align: 'center' });
   }
+  const tSize = isMajor ? 9.0 : 8.2;
+  const cleanTitle = truncateText(titleText, YC_CALC_W - 4, tSize, 'F2');
+  page.text(cleanTitle, YC_CALC_L, y + 10.5, { size: tSize, font: 'F2', color: isMajor ? '#0F2942' : '#0F172A' });
+  const titleW = Math.min(YC_CALC_W - 4, measureText(cleanTitle, tSize, 'F2'));
+  page.line(YC_CALC_L, y + 12.6, YC_CALC_L + titleW, y + 12.6, { stroke: isMajor ? '#0F2942' : '#334155', lw: isMajor ? 0.7 : 0.5 });
 
-  let cy = y + 24;
-
-  // Optional utilization bar
-  if (Number.isFinite(card.ur)) {
-    const barW = w - 50;
-    const pct = Math.min(1, Math.max(0, card.ur));
-    const fillCol = card.ur > 1.0 ? '#DC2626' : (card.ur > 0.85 ? '#D97706' : '#059669');
-    page.rect(x + 7, cy, barW, 5.0, { fill: '#E2E8F0' });
-    if (pct > 0) page.rect(x + 7, cy, Math.max(2, barW * pct), 5.0, { fill: fillCol });
-    page.text(card.ur.toFixed(3), x + w - 7, cy + 4.8, { size: 7.2, font: 'F4', color: fillCol, align: 'right' });
-    cy += 11.0;
-  }
-
-  const rows = card.rows || [];
-  const cols = card.headers && card.headers.length ? card.headers.length : (rows[0]?.length || 2);
-
-  // Table header for 3+ column tables
-  if (card.headers && card.headers.length && cols >= 3) {
-    page.rect(x + 6, cy - 3, w - 12, 11.8, { fill: '#F1F5F9' });
-    if (cols === 3) {
-      const c1W = w * 0.30;
-      page.text(card.headers[0], x + 8, cy + 5.2, { size: 6.2, font: 'F2', color: '#475569' });
-      page.text(card.headers[1], x + 8 + c1W, cy + 5.2, { size: 6.2, font: 'F2', color: '#475569' });
-      page.text(card.headers[2], x + w - 8, cy + 5.2, { size: 6.2, font: 'F2', color: '#475569', align: 'right' });
-    } else {
-      const cw = (w - 14) / cols;
-      for (let c = 0; c < cols; c++) {
-        page.text(card.headers[c], x + 7 + c * cw, cy + 5.2, { size: 5.9, font: 'F2', color: '#475569' });
-      }
-    }
-    cy += 12.2;
-  }
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    if (i > 0) page.line(x + 7, cy - 2.4, x + w - 7, cy - 2.4, { stroke: '#E2E8F0', lw: 0.35, dash: '2 2' });
-    if (cols <= 2) {
-      const lbl = cleanPdfText(row[0] || '');
-      const val = cleanPdfText(row[1] || '');
-      const valW = Math.min(w * 0.56, measureText(val, 6.7, 'F4') + 6);
-      const lblLines = wrapText(lbl, Math.max(55, w - 18 - valW), 6.7, 'F1');
-      const valLines = wrapText(val, Math.max(55, w * 0.56), 6.7, 'F4');
-      lblLines.forEach((ln, k) => page.text(ln, x + 7, cy + 5.6 + k * 8.9, { size: 6.7, font: 'F1', color: '#334155' }));
-      valLines.forEach((ln, k) => page.text(ln, x + w - 7, cy + 5.6 + k * 8.9, { size: 6.7, font: 'F4', color: '#0F172A', align: 'right' }));
-      cy += Math.max(lblLines.length, valLines.length) * 8.9 + 2.8;
-    } else if (cols === 3) {
-      const c1W = w * 0.30, c2W = w * 0.42, c3W = w * 0.24;
-      const l1 = wrapText(row[0] || '', c1W - 4, 6.5, 'F1');
-      const l2 = wrapText(row[1] || '', c2W - 4, 6.3, 'F3');
-      const l3 = wrapText(row[2] || '', c3W - 4, 6.6, 'F4');
-      l1.forEach((ln, k) => page.text(ln, x + 7, cy + 5.3 + k * 8.5, { size: 6.5, font: 'F1', color: '#334155' }));
-      l2.forEach((ln, k) => page.text(ln, x + 7 + c1W, cy + 5.3 + k * 8.5, { size: 6.3, font: 'F3', color: '#475569' }));
-      l3.forEach((ln, k) => page.text(ln, x + w - 7, cy + 5.3 + k * 8.5, { size: 6.6, font: 'F4', color: '#0F172A', align: 'right' }));
-      cy += Math.max(l1.length, l2.length, l3.length) * 8.5 + 3.0;
-    } else {
-      const cw = (w - 14) / cols;
-      let maxL = 1;
-      for (let c = 0; c < cols; c++) {
-        const lines = wrapText(row[c] || '', cw - 4, 6.0, c === 0 ? 'F2' : 'F1');
-        maxL = Math.max(maxL, lines.length);
-        lines.forEach((ln, k) => page.text(ln, x + 7 + c * cw, cy + 5.0 + k * 8.0, {
-          size: 6.0, font: c === 0 ? 'F2' : 'F1', color: '#0F172A'
-        }));
-      }
-      cy += maxL * 8.0 + 3.0;
-    }
-  }
-
-  if (card.note) {
-    const nLines = wrapText(card.note, w - 20, 6.4, 'F1');
-    const nH = nLines.length * 8.2 + 4.5;
-    const isWarn = bType === 'warn' || bType === 'fail';
-    page.rect(x + 7, cy, w - 14, nH, { fill: isWarn ? '#FFFBEB' : '#F8FAFC' });
-    page.rect(x + 7, cy, 2.2, nH, { fill: isWarn ? '#D97706' : '#1D4ED8' });
-    nLines.forEach((ln, idx) => {
-      page.text(ln, x + 12, cy + 7.2 + idx * 8.2, { size: 6.4, font: 'F1', color: isWarn ? '#92400E' : '#475569' });
+  if (remarkText) {
+    const rLines = wrapText(remarkText, YC_REM_W, 6.4, 'F1').slice(0, 2);
+    rLines.forEach((ln, k) => {
+      page.text(ln, (YC_REM_X + YC_X1) / 2, y + 8.5 + k * 7.6, { size: 6.4, font: 'F1', color: '#475569', align: 'center' });
     });
+  }
+  return y + (isMajor ? 18 : 16);
+}
+
+function drawYcRemarkStatus(page, y, badgeType, urVal = null, clauseTxt = '') {
+  const cx = (YC_REM_X + YC_X1) / 2;
+  let ry = y;
+  if (clauseTxt) {
+    const cLines = wrapText(clauseTxt, YC_REM_W, 5.9, 'F1').slice(0, 4);
+    cLines.forEach((ln) => {
+      page.text(ln, cx, ry + 6.2, { size: 5.9, font: 'F1', color: '#475569', align: 'center' });
+      ry += 7.0;
+    });
+  }
+  if (Number.isFinite(urVal)) {
+    const uCol = urVal > 1.0 ? '#991B1B' : (urVal > 0.85 ? '#92400E' : '#065F46');
+    page.text(`UR = ${urVal.toFixed(3)}`, cx, ry + 7.2, { size: 6.8, font: 'F4', color: uCol, align: 'center' });
+    ry += 9.5;
+  }
+  if (badgeType === 'pass' || badgeType === 'fail' || badgeType === 'warn') {
+    const lbl = badgeType === 'fail' ? 'NOT O.K.' : (badgeType === 'warn' ? 'CHECK' : 'O.K.');
+    const pal = badgeType === 'fail'
+      ? { bg: '#FEE2E2', fg: '#991B1B', bd: '#FCA5A5' }
+      : badgeType === 'warn'
+      ? { bg: '#FEF9C3', fg: '#92400E', bd: '#FCD34D' }
+      : { bg: '#ECFDF5', fg: '#065F46', bd: '#86EFAC' };
+    const bw = 54;
+    page.rect(cx - bw / 2, ry + 1, bw, 12.5, { fill: pal.bg, stroke: pal.bd, lw: 0.5 });
+    page.text(lbl, cx, ry + 9.6, { size: 7.2, font: 'F2', color: pal.fg, align: 'center' });
   }
 }
 
 /**
- * Pure Native Vector PDF 1.4 Generator (Zero DOM dependency, supports Traditional Chinese via /FC CIDFont).
+ * Pure Native Vector PDF 1.4 Generator in YC Style (A4 Portrait Frame, KEWISK Header, Item | Calculation | Remark).
  */
 export function buildCalcSheetPdf(spec) {
   const dateStr = spec.dateStr || new Date().toISOString().slice(0, 10);
+  const monthYear = formatYcMonthYear(dateStr);
   const refSafe = cleanPdfText(spec.projectRef || 'Member-1') || 'Member-1';
   const refFile = sanitizePart(toWinAnsi(spec.projectRef || 'Member-1'), 'Ref');
-  const accentHex = spec.accentHex || '#2563EB';
   const isZh = spec.lang === 'zh' || hasCJK(spec.codeTitle || '') || hasCJK(spec.verdict?.title || '');
-  const maxY = PAGE_H - MARGIN_BOT - 18;
+  const maxY = YC_Y1 - 12;
+
+  const projectTitle = isZh
+    ? `香港屋宇署 2013 混凝土守則 - ${cleanPdfText(spec.moduleLabel || '構件設計')}`
+    : `HKBD CoP Concrete 2013 - ${cleanPdfText(spec.moduleLabel || 'RC Design')}`;
+  const structureTitle = refSafe;
 
   const images = [];
   const diagrams = (spec.diagrams || []).filter(d => d && d.jpegBytes && d.jpegBytes.length > 100 && d.widthPx > 0 && d.heightPx > 0);
@@ -511,245 +503,229 @@ export function buildCalcSheetPdf(spec) {
   });
 
   const pages = [];
-  const drawPageHeader = (page) => {
-    page.rect(MARGIN_X, MARGIN_TOP, CONTENT_W, 36, { fill: '#0F172A' });
-    page.rect(MARGIN_X, MARGIN_TOP + 36, CONTENT_W, 2.2, { fill: accentHex });
-    const refLabel = `${isZh ? '編號: ' : 'Ref: '}${refSafe}`;
-    const dateLabel = `${isZh ? '日期: ' : 'Date: '}${dateStr}`;
-    const rightBlockW = Math.max(measureText(refLabel, 8.0, 'F4'), measureText(dateLabel, 7.2, 'F3')) + 18;
-    const maxHdrTitleW = Math.max(200, CONTENT_W - rightBlockW - 14);
-    const hdrTitle = truncateText(spec.codeTitle || 'STRUCTURAL DESIGN CALCULATION SHEET', maxHdrTitleW, 10.2, 'F2');
-    const hdrSub = truncateText(spec.codeSubtitle || 'Hong Kong Engineering Design Calculation Sheet', maxHdrTitleW, 7.3, 'F1');
-
-    page.text(hdrTitle, MARGIN_X + 10, MARGIN_TOP + 14.5, { size: 10.2, font: 'F2', color: '#FFFFFF' });
-    page.text(hdrSub, MARGIN_X + 10, MARGIN_TOP + 27.0, { size: 7.3, font: 'F1', color: '#CBD5E1' });
-    page.text(refLabel, PAGE_W - MARGIN_X - 10, MARGIN_TOP + 14.5, { size: 8.0, font: 'F4', color: '#93C5FD', align: 'right' });
-    page.text(dateLabel, PAGE_W - MARGIN_X - 10, MARGIN_TOP + 27.0, { size: 7.2, font: 'F3', color: '#CBD5E1', align: 'right' });
-    return MARGIN_TOP + 44;
-  };
-
   let page = new PdfPageCanvas();
   pages.push(page);
-  let y = drawPageHeader(page);
+  let y = YC_HDR_BOT + 8;
 
+  const newPage = () => {
+    page = new PdfPageCanvas();
+    pages.push(page);
+    y = YC_HDR_BOT + 8;
+  };
   const ensureSpace = (neededH) => {
-    if (y + neededH > maxY) {
-      page = new PdfPageCanvas();
-      pages.push(page);
-      y = drawPageHeader(page);
-    }
+    if (y + neededH > maxY) newPage();
   };
 
-  // 1. Verdict Banner (Adaptive width + 2-line wrap so titles never clip or collide with KPIs)
-  const v = spec.verdict || { pass: true, pillText: isZh ? '合格 PASS' : 'PASS', title: spec.moduleLabel || 'Design Check', subtitle: '', kpis: [] };
+  const v = spec.verdict || { pass: true, pillText: 'O.K.', title: spec.moduleLabel || 'Design Check', subtitle: '', kpis: [] };
   const pass = !!v.pass;
-  const pillTxt = cleanPdfText(v.pillText || (pass ? 'PASS' : 'FAIL')) || (pass ? 'PASS' : 'FAIL');
-  const pillW = Math.min(108, Math.max(58, measureText(pillTxt, 7.8, 'F2') + 16));
 
-  const kpis = (v.kpis || []).slice(0, 4).map((k) => {
-    const kl = cleanPdfText(k.label || '').slice(0, 16);
-    const kv = cleanPdfText(k.value || '');
-    const col = k.tone === 'fail' ? '#DC2626' : (k.tone === 'warn' ? '#D97706' : (k.tone === 'pass' ? '#059669' : '#0F172A'));
-    const colW = Math.max(46, Math.max(measureText(kl, 6.0, 'F2'), measureText(kv, 7.8, 'F4')) + 10);
-    return { kl, kv, col, colW };
-  });
-  const totalKpiW = kpis.reduce((acc, k) => acc + k.colW, 0);
-  const titleX = MARGIN_X + pillW + 14;
-  const maxMainTitleW = Math.max(130, (PAGE_W - MARGIN_X - 10 - totalKpiW) - titleX - 6);
+  // ==================== 1.0 DESIGN DATA, INPUT PARAMETERS & DIAGRAMS ====================
+  y = drawYcSectionHeading(page, y, '1.0', isZh ? '設計資料、輸入參數及截面圖則' : 'DESIGN DATA, INPUT PARAMETERS & DIAGRAMS', 'HKBD CoP 2013', true);
 
-  const rawTitle = cleanPdfText(v.title || spec.moduleLabel || 'Calculation Summary') || (spec.moduleLabel || 'Calculation Summary');
-  let titleSize = 9.2;
-  let titleLines = [rawTitle];
-  if (measureText(rawTitle, 9.2, 'F2') > maxMainTitleW) {
-    if (measureText(rawTitle, 8.2, 'F2') <= maxMainTitleW) {
-      titleSize = 8.2;
-    } else {
-      titleSize = 7.8;
-      titleLines = wrapText(rawTitle, maxMainTitleW, titleSize, 'F2').slice(0, 2);
-      if (titleLines.length === 2 && measureText(titleLines[1], titleSize, 'F2') > maxMainTitleW) {
-        titleLines[1] = truncateText(titleLines[1], maxMainTitleW, titleSize, 'F2');
-      }
-    }
-  }
-  const rawSub = cleanPdfText(v.subtitle || '');
-  const subLines = rawSub ? wrapText(rawSub, maxMainTitleW, 6.9, 'F1').slice(0, 2) : [];
-  const titleBlockH = titleLines.length * (titleSize + 2.2) + (subLines.length ? subLines.length * 8.8 + 2 : 0);
-  const bannerH = Math.max(40, titleBlockH + 14);
+  // Compact design summary line inside Calculation column
+  const summaryTitle = truncateText(cleanPdfText(v.title || spec.moduleLabel || ''), YC_CALC_W - 8, 7.6, 'F2');
+  const summarySub = truncateText(cleanPdfText(v.subtitle || ''), YC_CALC_W - 8, 6.8, 'F1');
+  page.rect(YC_CALC_L, y, YC_CALC_W, 24, { fill: '#F9FAFB', stroke: '#CBD5E1', lw: 0.5 });
+  page.text(summaryTitle, YC_CALC_L + 5, y + 9.5, { size: 7.6, font: 'F2', color: '#0F172A' });
+  if (summarySub) page.text(summarySub, YC_CALC_L + 5, y + 19.2, { size: 6.8, font: 'F1', color: '#475569' });
+  drawYcRemarkStatus(page, y + 3, pass ? 'pass' : 'fail', null, '');
+  y += 29;
 
-  page.rect(MARGIN_X, y, CONTENT_W, bannerH, {
-    fill: pass ? '#F0FDF4' : '#FEF2F2',
-    stroke: pass ? '#86EFAC' : '#FCA5A5',
-    lw: 1.0
-  });
-  page.rect(MARGIN_X + 8, y + (bannerH - 22) / 2, pillW, 22, { fill: pass ? '#059669' : '#DC2626' });
-  page.text(pillTxt, MARGIN_X + 8 + pillW / 2, y + bannerH / 2 + 2.8, { size: 7.8, font: 'F2', color: '#FFFFFF', align: 'center' });
-
-  let ty = y + (bannerH - titleBlockH) / 2 + titleSize - 1;
-  titleLines.forEach((ln) => {
-    page.text(ln, titleX, ty, { size: titleSize, font: 'F2', color: '#0F172A' });
-    ty += titleSize + 2.2;
-  });
-  if (subLines.length) {
-    ty += 1;
-    subLines.forEach((ln) => {
-      page.text(ln, titleX, ty, { size: 6.9, font: 'F1', color: '#475569' });
-      ty += 8.8;
-    });
-  }
-
-  let kx = PAGE_W - MARGIN_X - 10;
-  for (let i = kpis.length - 1; i >= 0; i--) {
-    const k = kpis[i];
-    page.text(k.kl, kx, y + bannerH / 2 - 4.5, { size: 6.0, font: 'F2', color: '#64748B', align: 'right' });
-    page.text(k.kv, kx, y + bannerH / 2 + 9.0, { size: 7.8, font: 'F4', color: k.col, align: 'right' });
-    kx -= k.colW;
-  }
-  y += bannerH + 6.5;
-
-  // 2. Design Inputs Summary Box
-  const inputs = (spec.inputs || []).filter(it => cleanPdfText(it.label) && cleanPdfText(it.value)).slice(0, 20);
+  // Light-blue (#EAF4FC) YC Style Editable Input Parameter Table (2 pairs = 4 columns)
+  const inputs = (spec.inputs || []).filter(it => cleanPdfText(it.label) && cleanPdfText(it.value)).slice(0, 24);
   if (inputs.length > 0) {
-    const cols = 5;
-    const rowsCount = Math.ceil(inputs.length / cols);
-    const inpH = 17 + rowsCount * 17.5 + 3.5;
-    ensureSpace(inpH);
-    page.rect(MARGIN_X, y, CONTENT_W, inpH, { fill: '#F8FAFC', stroke: '#CBD5E1', lw: 0.7 });
-    const inpHdr = isZh
-      ? `設計輸入參數 (${cleanPdfText(spec.moduleLabel || '現行模組')})`
-      : `DESIGN INPUT PARAMETERS (${cleanPdfText(spec.moduleLabel || 'ACTIVE MODULE').toUpperCase()})`;
-    page.text(inpHdr, MARGIN_X + 8, y + 11.0, { size: 7.0, font: 'F2', color: accentHex });
-    const colW = (CONTENT_W - 16) / cols;
-    inputs.forEach((it, idx) => {
-      const c = idx % cols, r = Math.floor(idx / cols);
-      const ix = MARGIN_X + 8 + c * colW;
-      const iy = y + 21.5 + r * 17.5;
-      const lk = truncateText(it.label, colW - 6, 5.9, 'F1');
-      const lv = truncateText(it.value, colW - 6, 6.8, 'F4');
-      page.text(lk, ix, iy, { size: 5.9, font: 'F1', color: '#64748B' });
-      page.text(lv, ix, iy + 8.0, { size: 6.8, font: 'F4', color: '#0F172A' });
-    });
-    y += inpH + 6.5;
+    const pairRows = Math.ceil(inputs.length / 2);
+    const tblH = 14 + pairRows * 13.5;
+    ensureSpace(tblH + 6);
+    const halfW = YC_CALC_W / 2;
+    const lblW = halfW * 0.62;
+    const valW = halfW - lblW;
+
+    // Table Header (#E5E7EB)
+    page.rect(YC_CALC_L, y, YC_CALC_W, 14, { fill: '#E5E7EB', stroke: '#64748B', lw: 0.5 });
+    page.text(isZh ? '輸入參數 (Input Parameter)' : 'Design Input Parameter', YC_CALC_L + 4, y + 9.8, { size: 6.8, font: 'F2', color: '#0F172A' });
+    page.text(isZh ? '數值' : 'Value', YC_CALC_L + halfW - 4, y + 9.8, { size: 6.8, font: 'F2', color: '#0F172A', align: 'right' });
+    page.text(isZh ? '輸入參數 (Input Parameter)' : 'Design Input Parameter', YC_CALC_L + halfW + 4, y + 9.8, { size: 6.8, font: 'F2', color: '#0F172A' });
+    page.text(isZh ? '數值' : 'Value', YC_CALC_R - 4, y + 9.8, { size: 6.8, font: 'F2', color: '#0F172A', align: 'right' });
+    page.text(isZh ? '淺藍格 = 輸入' : 'Blue = Input', (YC_REM_X + YC_X1) / 2, y + 9.8, { size: 6.2, font: 'F1', color: '#475569', align: 'center' });
+    y += 14;
+
+    for (let r = 0; r < pairRows; r++) {
+      const itL = inputs[r * 2];
+      const itR = inputs[r * 2 + 1];
+      const rh = 13.5;
+      // Left pair
+      page.rect(YC_CALC_L, y, lblW, rh, { fill: '#FFFFFF', stroke: '#CBD5E1', lw: 0.4 });
+      page.rect(YC_CALC_L + lblW, y, valW, rh, { fill: '#EAF4FC', stroke: '#94A3B8', lw: 0.4 });
+      if (itL) {
+        page.text(truncateText(itL.label, lblW - 6, 6.6, 'F1'), YC_CALC_L + 4, y + 9.2, { size: 6.6, font: 'F1', color: '#1F2937' });
+        page.text(truncateText(itL.value, valW - 6, 6.7, 'F2'), YC_CALC_L + halfW - 4, y + 9.2, { size: 6.7, font: 'F2', color: '#0F2942', align: 'right' });
+      }
+      // Right pair
+      page.rect(YC_CALC_L + halfW, y, lblW, rh, { fill: '#FFFFFF', stroke: '#CBD5E1', lw: 0.4 });
+      page.rect(YC_CALC_L + halfW + lblW, y, valW, rh, { fill: itR ? '#EAF4FC' : '#FFFFFF', stroke: '#94A3B8', lw: 0.4 });
+      if (itR) {
+        page.text(truncateText(itR.label, lblW - 6, 6.6, 'F1'), YC_CALC_L + halfW + 4, y + 9.2, { size: 6.6, font: 'F1', color: '#1F2937' });
+        page.text(truncateText(itR.value, valW - 6, 6.7, 'F2'), YC_CALC_R - 4, y + 9.2, { size: 6.7, font: 'F2', color: '#0F2942', align: 'right' });
+      }
+      y += rh;
+    }
+    y += 7;
   }
 
-  // 3. Embedded High-DPI Vector-Rasterized Diagrams (balanced height so Page 1 fits cleanly without orphan Page 2)
+  // Embedded CAD / N-M Diagrams strictly inside Calculation column
   if (diagrams.length > 0) {
     if (diagrams.length === 1) {
       const d = diagrams[0];
-      const maxImgW = CONTENT_W - 16;
-      const maxImgH = 185;
-      const scale = Math.min(maxImgW / d.widthPx, maxImgH / d.heightPx);
-      const drawW = d.widthPx * scale;
-      const drawH = d.heightPx * scale;
-      const boxH = drawH + 24;
-      ensureSpace(boxH);
-      page.rect(MARGIN_X, y, CONTENT_W, boxH, { fill: '#FFFFFF', stroke: '#CBD5E1', lw: 0.7 });
-      page.rect(MARGIN_X, y, CONTENT_W, 16.5, { fill: '#F8FAFC', stroke: '#CBD5E1', lw: 0.5 });
-      const capTxt = cleanPdfText(d.caption || '');
-      const capW = capTxt ? measureText(capTxt, 6.4, 'F3') + 12 : 0;
-      page.text(truncateText(d.title || (isZh ? '工程示意圖' : 'Engineering Diagram'), CONTENT_W - 18 - capW, 7.4, 'F2'), MARGIN_X + 7, y + 11.2, { size: 7.4, font: 'F2', color: '#0F172A' });
-      if (capTxt) page.text(capTxt, PAGE_W - MARGIN_X - 7, y + 11.2, { size: 6.4, font: 'F3', color: accentHex, align: 'right' });
-      page.drawImage(images[0].name, MARGIN_X + (CONTENT_W - drawW) / 2, y + 20, drawW, drawH);
-      y += boxH + 6.5;
+      const maxImgW = YC_CALC_W - 12;
+      const maxImgH = 165;
+      const sc = Math.min(maxImgW / d.widthPx, maxImgH / d.heightPx);
+      const dw = d.widthPx * sc, dh = d.heightPx * sc;
+      const boxH = dh + 18;
+      ensureSpace(boxH + 6);
+      page.rect(YC_CALC_L, y, YC_CALC_W, boxH, { fill: '#FFFFFF', stroke: '#94A3B8', lw: 0.5 });
+      page.drawImage(images[0].name, YC_CALC_L + (YC_CALC_W - dw) / 2, y + 3, dw, dh);
+      page.rect(YC_CALC_L, y + dh + 4, YC_CALC_W, 14, { fill: '#F3F4F6', stroke: '#CBD5E1', lw: 0.4 });
+      page.text(truncateText(`Figure 1: ${d.title || 'Section Detail'}${d.caption ? ` (${d.caption})` : ''}`, YC_CALC_W - 10, 6.8, 'F2'), YC_CALC_L + YC_CALC_W / 2, y + dh + 13.5, { size: 6.8, font: 'F2', color: '#0F172A', align: 'center' });
+      y += boxH + 7;
     } else {
-      for (let i = 0; i < diagrams.length; i += 2) {
-        const d1 = diagrams[i], d2 = diagrams[i + 1] || null;
-        const gap = 9;
-        const slotW = d2 ? (CONTENT_W - gap) / 2 : CONTENT_W;
-        const maxH = 158;
-        const s1 = Math.min((slotW - 12) / d1.widthPx, maxH / d1.heightPx);
+      for (let idx = 0; idx < diagrams.length; idx += 2) {
+        const d1 = diagrams[idx], d2 = diagrams[idx + 1] || null;
+        const gap = 6;
+        const slotW = d2 ? (YC_CALC_W - gap) / 2 : YC_CALC_W;
+        const maxH = 148;
+        const s1 = Math.min((slotW - 8) / d1.widthPx, maxH / d1.heightPx);
         const w1 = d1.widthPx * s1, h1 = d1.heightPx * s1;
         let w2 = 0, h2 = 0;
         if (d2) {
-          const s2 = Math.min((slotW - 12) / d2.widthPx, maxH / d2.heightPx);
+          const s2 = Math.min((slotW - 8) / d2.widthPx, maxH / d2.heightPx);
           w2 = d2.widthPx * s2; h2 = d2.heightPx * s2;
         }
-        const boxH = Math.max(h1, h2) + 23;
-        ensureSpace(boxH);
+        const imgH = Math.max(h1, h2);
+        const boxH = imgH + 18;
+        ensureSpace(boxH + 6);
 
-        page.rect(MARGIN_X, y, slotW, boxH, { fill: '#FFFFFF', stroke: '#CBD5E1', lw: 0.7 });
-        page.rect(MARGIN_X, y, slotW, 16.5, { fill: '#F8FAFC', stroke: '#CBD5E1', lw: 0.5 });
-        page.text(truncateText(d1.title || 'Diagram 1', slotW - 14, 7.2, 'F2'), MARGIN_X + 7, y + 11.2, { size: 7.2, font: 'F2', color: '#0F172A' });
-        page.drawImage(images[i].name, MARGIN_X + (slotW - w1) / 2, y + 19.5 + (Math.max(h1, h2) - h1) / 2, w1, h1);
+        page.rect(YC_CALC_L, y, slotW, boxH, { fill: '#FFFFFF', stroke: '#94A3B8', lw: 0.5 });
+        page.drawImage(images[idx].name, YC_CALC_L + (slotW - w1) / 2, y + 3 + (imgH - h1) / 2, w1, h1);
+        page.rect(YC_CALC_L, y + imgH + 4, slotW, 14, { fill: '#F3F4F6', stroke: '#CBD5E1', lw: 0.4 });
+        page.text(truncateText(`Fig. ${idx + 1}: ${d1.title || 'Diagram'}`, slotW - 8, 6.5, 'F2'), YC_CALC_L + slotW / 2, y + imgH + 13.2, { size: 6.5, font: 'F2', color: '#0F172A', align: 'center' });
 
         if (d2) {
-          const x2 = MARGIN_X + slotW + gap;
-          page.rect(x2, y, slotW, boxH, { fill: '#FFFFFF', stroke: '#CBD5E1', lw: 0.7 });
-          page.rect(x2, y, slotW, 16.5, { fill: '#F8FAFC', stroke: '#CBD5E1', lw: 0.5 });
-          page.text(truncateText(d2.title || 'Diagram 2', slotW - 14, 7.2, 'F2'), x2 + 7, y + 11.2, { size: 7.2, font: 'F2', color: '#0F172A' });
-          page.drawImage(images[i + 1].name, x2 + (slotW - w2) / 2, y + 19.5 + (Math.max(h1, h2) - h2) / 2, w2, h2);
+          const x2 = YC_CALC_L + slotW + gap;
+          page.rect(x2, y, slotW, boxH, { fill: '#FFFFFF', stroke: '#94A3B8', lw: 0.5 });
+          page.drawImage(images[idx + 1].name, x2 + (slotW - w2) / 2, y + 3 + (imgH - h2) / 2, w2, h2);
+          page.rect(x2, y + imgH + 4, slotW, 14, { fill: '#F3F4F6', stroke: '#CBD5E1', lw: 0.4 });
+          page.text(truncateText(`Fig. ${idx + 2}: ${d2.title || 'Diagram'}`, slotW - 8, 6.5, 'F2'), x2 + slotW / 2, y + imgH + 13.2, { size: 6.5, font: 'F2', color: '#0F172A', align: 'center' });
         }
-        y += boxH + 6.5;
+        y += boxH + 7;
       }
     }
   }
 
-  // 4. Step-by-Step Calculation Cards
+  // ==================== 2.0 STEP-BY-STEP STRUCTURAL DESIGN CALCULATIONS ====================
   const cards = spec.cards || [];
-  const gapX = 9;
-  const halfW = (CONTENT_W - gapX) / 2;
+  if (cards.length > 0) {
+    ensureSpace(40);
+    y = drawYcSectionHeading(page, y, '2.0', isZh ? '結構設計詳細驗算步驟' : 'STEP-BY-STEP STRUCTURAL CALCULATIONS', 'CoP 2013', true);
 
-  let i = 0;
-  while (i < cards.length) {
-    const c1 = cards[i];
-    const c1Cols = c1.headers && c1.headers.length ? c1.headers.length : (c1.rows?.[0]?.length || 2);
-    const forceFull1 = !!c1.fullWidth || c1Cols >= 3;
+    cards.forEach((card, cIdx) => {
+      const subItem = `2.${cIdx + 1}`;
+      const rows = card.rows || [];
+      const fSteps = card.formulaSteps || [];
 
-    if (forceFull1 || i + 1 >= cards.length) {
-      const h1 = measureCardHeight(c1, CONTENT_W);
-      ensureSpace(h1);
-      drawCard(page, c1, MARGIN_X, y, CONTENT_W, h1);
-      y += h1 + 6.5;
-      i += 1;
-    } else {
-      const c2 = cards[i + 1];
-      const c2Cols = c2.headers && c2.headers.length ? c2.headers.length : (c2.rows?.[0]?.length || 2);
-      if (c2.fullWidth || c2Cols >= 3) {
-        const h1 = measureCardHeight(c1, CONTENT_W);
-        ensureSpace(h1);
-        drawCard(page, c1, MARGIN_X, y, CONTENT_W, h1);
-        y += h1 + 6.5;
-        i += 1;
-      } else {
-        const h1 = measureCardHeight(c1, halfW);
-        const h2 = measureCardHeight(c2, halfW);
-        const rowH = Math.max(h1, h2);
-        ensureSpace(rowH);
-        drawCard(page, c1, MARGIN_X, y, halfW, rowH);
-        drawCard(page, c2, MARGIN_X + halfW + gapX, y, halfW, rowH);
-        y += rowH + 6.5;
-        i += 2;
+      // Measure header + first chunk so heading never orphans at page bottom
+      ensureSpace(46);
+      const secStartY = y;
+      const cleanCardTitle = cleanPdfText(card.title || `Check ${cIdx + 1}`).replace(/^\d+\.\s*/, '');
+      y = drawYcSectionHeading(page, y, subItem, cleanCardTitle, '', false);
+
+      // Draw clause + UR + O.K./NOT O.K. in Remark column aligned with section start
+      drawYcRemarkStatus(page, secStartY + 2, card.badgeType, card.ur, card.clause);
+
+      // Summary rows inside Calculation column
+      for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const row = rows[rIdx];
+        const lbl = cleanPdfText(row[0] || '');
+        const val = cleanPdfText(row[1] || '');
+        const valW = Math.min(YC_CALC_W * 0.52, measureText(val, 6.9, 'F4') + 8);
+        const lblLines = wrapText(lbl, Math.max(80, YC_CALC_W - 10 - valW), 6.9, 'F1');
+        const valLines = wrapText(val, Math.max(70, YC_CALC_W * 0.52), 6.9, 'F4');
+        const rh = Math.max(lblLines.length, valLines.length) * 9.0 + 3.2;
+        ensureSpace(rh);
+        if (rIdx > 0) page.line(YC_CALC_L, y - 1.2, YC_CALC_R, y - 1.2, { stroke: '#E5E7EB', lw: 0.4 });
+        lblLines.forEach((ln, k) => page.text(ln, YC_CALC_L + 2, y + 6.8 + k * 9.0, { size: 6.9, font: 'F1', color: '#1F2937' }));
+        valLines.forEach((ln, k) => page.text(ln, YC_CALC_R - 2, y + 6.8 + k * 9.0, { size: 6.9, font: 'F4', color: '#0F172A', align: 'right' }));
+        y += rh;
       }
-    }
+
+      // Extracted step-by-step symbolic formulas & numeric substitutions
+      for (const fs of fSteps) {
+        const lLines = wrapText(fs.label || '', YC_CALC_W - 12, 6.4, 'F2');
+        const eLines = wrapText(fs.eq || '', YC_CALC_W - 12, 6.4, 'F3');
+        const sLines = wrapText(fs.sub || '', YC_CALC_W - 12, 6.4, 'F3');
+        const fh = (lLines.length + eLines.length + sLines.length) * 8.2 + 6;
+        ensureSpace(fh + 3);
+        page.rect(YC_CALC_L + 2, y, YC_CALC_W - 4, fh, { fill: '#F9FAFB', stroke: '#E2E8F0', lw: 0.4 });
+        page.rect(YC_CALC_L + 2, y, 2.0, fh, { fill: '#0F2942' });
+        let fy = y + 7.5;
+        lLines.forEach((ln) => { page.text(ln, YC_CALC_L + 7, fy, { size: 6.4, font: 'F2', color: '#0F172A' }); fy += 8.2; });
+        eLines.forEach((ln) => { page.text(ln, YC_CALC_L + 7, fy, { size: 6.4, font: 'F3', color: '#0F2942' }); fy += 8.2; });
+        sLines.forEach((ln) => { page.text(ln, YC_CALC_L + 7, fy, { size: 6.4, font: 'F3', color: '#334155' }); fy += 8.2; });
+        y += fh + 3;
+      }
+
+      if (card.note) {
+        const nLines = wrapText(card.note, YC_CALC_W - 14, 6.5, 'F1');
+        const nh = nLines.length * 8.4 + 5;
+        ensureSpace(nh + 3);
+        const isBad = card.badgeType === 'fail' || card.badgeType === 'warn';
+        page.rect(YC_CALC_L + 2, y, YC_CALC_W - 4, nh, { fill: isBad ? '#FEF9C3' : '#F3F4F6', stroke: '#CBD5E1', lw: 0.4 });
+        nLines.forEach((ln, k) => page.text(ln, YC_CALC_L + 6, y + 7.6 + k * 8.4, { size: 6.5, font: 'F1', color: isBad ? '#92400E' : '#334155' }));
+        y += nh + 3;
+      }
+
+      y += 6;
+    });
   }
 
-  // 5. Compact Engineer Sign-Off Block (fits comfortably above footer without spawning a near-blank final page)
-  const signH = 28;
-  if (y + signH > PAGE_H - MARGIN_BOT - 8) {
-    page = new PdfPageCanvas();
-    pages.push(page);
-    y = drawPageHeader(page);
-  }
-  page.rect(MARGIN_X, y, CONTENT_W, signH, { fill: '#F8FAFC', stroke: '#CBD5E1', lw: 0.6 });
-  const thirdW = CONTENT_W / 3;
-  page.line(MARGIN_X + thirdW, y, MARGIN_X + thirdW, y + signH, { stroke: '#CBD5E1', lw: 0.5 });
-  page.line(MARGIN_X + 2 * thirdW, y, MARGIN_X + 2 * thirdW, y + signH, { stroke: '#CBD5E1', lw: 0.5 });
-  page.text(isZh ? '計算 / 註冊工程師 (RSE/RGE):' : 'Prepared By / RSE / RGE:', MARGIN_X + 7, y + 10.5, { size: 6.8, font: 'F2', color: '#475569' });
-  page.text(isZh ? '校核人員:' : 'Checked By:', MARGIN_X + thirdW + 7, y + 10.5, { size: 6.8, font: 'F2', color: '#475569' });
-  page.text(
-    isZh ? `設計結論: ${pass ? '合格 PASS' : '不合格 FAIL'}` : `Design Verdict: ${pass ? 'PASS' : 'FAIL'}`,
-    MARGIN_X + 2 * thirdW + 7, y + 10.5,
-    { size: 7.2, font: 'F2', color: pass ? '#15803D' : '#B91C1C' }
-  );
-  page.text(`${isZh ? '日期: ' : 'Date: '}${dateStr}`, MARGIN_X + 2 * thirdW + 7, y + 22.0, { size: 6.9, font: 'F3', color: '#475569' });
+  // ==================== 3.0 CONCLUSION & ENGINEER SIGN-OFF ====================
+  ensureSpace(64);
+  y = drawYcSectionHeading(page, y, '3.0', isZh ? '設計總結與簽署' : 'CONCLUSION & SIGN-OFF', '', true);
+  const concTxt = pass
+    ? (isZh
+        ? `構件 ${refSafe} 全部結構驗算均滿足香港屋宇署 2013 混凝土作業守則 (HKBD CoP Concrete 2013) 要求。`
+        : `All structural design checks for ${refSafe} comply with HKBD Code of Practice for Structural Use of Concrete 2013.`)
+    : (isZh
+        ? `構件 ${refSafe} 有項目未能滿足香港屋宇署 2013 混凝土作業守則要求，請調整截面或配筋。`
+        : `One or more design checks for ${refSafe} exceed HKBD CoP Concrete 2013 limits. Revise section or reinforcement.`);
+  const concLines = wrapText(concTxt, YC_CALC_W - 12, 7.2, 'F2');
+  const concH = concLines.length * 9.5 + 8;
+  page.rect(YC_CALC_L, y, YC_CALC_W, concH, { fill: pass ? '#ECFDF5' : '#FEE2E2', stroke: pass ? '#86EFAC' : '#FCA5A5', lw: 0.6 });
+  concLines.forEach((ln, k) => page.text(ln, YC_CALC_L + 6, y + 10.5 + k * 9.5, { size: 7.2, font: 'F2', color: pass ? '#065F46' : '#991B1B' }));
+  drawYcRemarkStatus(page, y + 2, pass ? 'pass' : 'fail', null, '');
+  y += concH + 8;
 
-  // 6. Footers on every page
+  // Compact Sign-off Grid inside Calculation column
+  const signH = 24;
+  page.rect(YC_CALC_L, y, YC_CALC_W, signH, { fill: '#F9FAFB', stroke: '#94A3B8', lw: 0.5 });
+  const tW = YC_CALC_W / 3;
+  page.line(YC_CALC_L + tW, y, YC_CALC_L + tW, y + signH, { stroke: '#94A3B8', lw: 0.5 });
+  page.line(YC_CALC_L + 2 * tW, y, YC_CALC_L + 2 * tW, y + signH, { stroke: '#94A3B8', lw: 0.5 });
+  page.text(isZh ? '計算人員 (Prepared By):' : 'Prepared By:', YC_CALC_L + 5, y + 9.5, { size: 6.6, font: 'F2', color: '#475569' });
+  page.text(isZh ? '校核人員 (Checked By):' : 'Checked By:', YC_CALC_L + tW + 5, y + 9.5, { size: 6.6, font: 'F2', color: '#475569' });
+  page.text(isZh ? `日期 (Date): ${dateStr}` : `Date: ${dateStr}`, YC_CALC_L + 2 * tW + 5, y + 9.5, { size: 6.6, font: 'F2', color: '#475569' });
+
+  // Draw the YC Style Title Block, Outer Medium Black Frame & Continuous Dividers on EVERY Page
   const totalPages = pages.length;
   pages.forEach((p, idx) => {
-    const fy = PAGE_H - 18;
-    p.line(MARGIN_X, fy - 7, PAGE_W - MARGIN_X, fy - 7, { stroke: '#CBD5E1', lw: 0.5 });
-    p.text(spec.footerText || 'HK Structural / Geotechnical Calculation Sheet', MARGIN_X, fy + 2, { size: 6.7, font: 'F1', color: '#64748B' });
-    const pgTxt = isZh ? `第 ${idx + 1} / ${totalPages} 頁` : `Page ${idx + 1} of ${totalPages}`;
-    p.text(pgTxt, PAGE_W - MARGIN_X, fy + 2, { size: 7.0, font: 'F4', color: '#334155', align: 'right' });
+    drawYcPageFrame(p, {
+      projectTitle,
+      structureTitle,
+      monthYear,
+      pageNum: idx + 1,
+      totalPages,
+      isZh
+    });
   });
 
   const bytes = assemblePdfBytes(pages, images);
@@ -883,11 +859,12 @@ function normalizeBadgeText(rawTxt, bType) {
   return 'INFO';
 }
 
-async function extractSpecFromDom(cfg) {
-  const bannerWrap = document.getElementById('statusBannerWrap');
-  const overviewEl = document.getElementById('overviewGrid');
-  const checksEl = document.getElementById('checksGrid');
-  const sidebarEl = document.getElementById('sidebarPanel');
+export async function extractSpecFromDom(cfg) {
+  const doc = cfg.rootDoc || document;
+  const bannerWrap = doc.getElementById('statusBannerWrap');
+  const overviewEl = doc.getElementById('overviewGrid');
+  const checksEl = doc.getElementById('checksGrid');
+  const sidebarEl = doc.getElementById('sidebarPanel');
 
   // 1. Verdict & KPIs
   const banner = bannerWrap?.querySelector('.status-banner');
@@ -986,6 +963,11 @@ async function extractSpecFromDom(cfg) {
       }
       const noteEl = el.querySelector('.calc-note, .note-box');
       const note = noteEl ? cleanPdfText(noteEl.textContent) : null;
+      const formulaSteps = Array.from(el.querySelectorAll('.formula-step')).map(fs => ({
+        label: cleanPdfText(fs.querySelector('.formula-label')?.textContent || ''),
+        eq: cleanPdfText(fs.querySelector('.formula-eq')?.textContent || ''),
+        sub: cleanPdfText(fs.querySelector('.formula-sub')?.textContent || '')
+      })).filter(fs => fs.label || fs.eq || fs.sub);
 
       checkCards.push({
         title: rawTitle || 'Verification Step',
@@ -995,6 +977,7 @@ async function extractSpecFromDom(cfg) {
         ur: Number.isFinite(ur) ? ur : null,
         headers,
         rows,
+        formulaSteps,
         note,
         fullWidth: el.classList.contains('full-span') || (rows[0] && rows[0].length >= 3)
       });
