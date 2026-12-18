@@ -24,7 +24,7 @@ import {
   renderWaterTankSVG
 } from './rcSvg.js';
 import { exportConcreteCalcToExcel } from './exportExcel.js';
-import { exportActiveCalcToPdf } from './exportPdf.js';
+import { exportActiveCalcToPdf, extractSpecFromDom } from './exportPdf.js';
 
 const PRESETS = {
   beam: [
@@ -225,7 +225,7 @@ function init() {
     recalculateAndRender();
   });
 
-  $('btnExportExcel').addEventListener('click', () => {
+  $('btnExportExcel').addEventListener('click', async () => {
     const mod = state.activeModule;
     const d = state[mod];
     if (validateModuleInputs(mod, d).length > 0) return;
@@ -239,7 +239,24 @@ function init() {
     else if (mod === 'footing') res = checkFootingCoP2013(d);
     else if (mod === 'stair') res = checkStairCoP2013(d);
     else res = checkWaterTankCoP2013(d);
-    exportConcreteCalcToExcel(mod, d, res, state.lang);
+    const isZh = state.lang === 'zh';
+    const modNames = isZh
+      ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土矩形柱', circol: '鋼筋混凝土圓形柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯', tank: '鋼筋混凝土水缸' }
+      : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', circol: 'RC Circular Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase', tank: 'RC Water Tank' };
+    let formalSpec = null;
+    try {
+      formalSpec = await extractSpecFromDom({
+        lang: state.lang,
+        filePrefix: 'CoP_Concrete_2013',
+        moduleKey: mod,
+        moduleLabel: modNames[mod] || mod,
+        projectRef: d.ref || 'RC-Member',
+        imageFormat: 'png'
+      });
+    } catch (_) {
+      formalSpec = null;
+    }
+    exportConcreteCalcToExcel(mod, d, res, state.lang, formalSpec);
   });
 
   $('btnPrint').addEventListener('click', () => {

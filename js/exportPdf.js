@@ -733,8 +733,8 @@ export function buildCalcSheetPdf(spec) {
   return { bytes, filename, pageCount: totalPages };
 }
 
-// ==================== BROWSER SVG -> HIGH-DPI JPEG RASTERIZER (SAFE & FAST) ====================
-function rasterizeSvgToJpeg(svgEl, maxWidthPx = 1050, timeoutMs = 350) {
+// ==================== BROWSER SVG -> HIGH-DPI JPEG / PNG RASTERIZER (SAFE & FAST) ====================
+function rasterizeSvgToImage(svgEl, format = 'jpeg', maxWidthPx = 1050, timeoutMs = 450) {
   return new Promise((resolve) => {
     if (typeof document === 'undefined' || typeof Image === 'undefined' || !svgEl) {
       resolve(null);
@@ -773,13 +773,15 @@ function rasterizeSvgToJpeg(svgEl, maxWidthPx = 1050, timeoutMs = 350) {
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(0, 0, outW, outH);
           ctx.drawImage(img, 0, 0, outW, outH);
-          const jpgUrl = canvas.toDataURL('image/jpeg', 0.90);
-          const b64 = jpgUrl.split(',')[1];
+          const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+          const imgUrl = format === 'png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, 0.90);
+          const b64 = imgUrl.split(',')[1];
           if (!b64) { finish(null); return; }
           const bin = atob(b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          finish({ jpegBytes: bytes, widthPx: outW, heightPx: outH });
+          if (format === 'png') finish({ pngBytes: bytes, widthPx: outW, heightPx: outH });
+          else finish({ jpegBytes: bytes, widthPx: outW, heightPx: outH });
         } catch (_) {
           finish(null);
         }
@@ -791,6 +793,10 @@ function rasterizeSvgToJpeg(svgEl, maxWidthPx = 1050, timeoutMs = 350) {
       finish(null);
     }
   });
+}
+
+function rasterizeSvgToJpeg(svgEl, maxWidthPx = 1050, timeoutMs = 350) {
+  return rasterizeSvgToImage(svgEl, 'jpeg', maxWidthPx, timeoutMs);
 }
 
 // ==================== DOM EXTRACTOR FOR LIVE RENDERED CALC SHEET ====================
@@ -836,7 +842,7 @@ function extractInputsFromSidebar(sidebarEl) {
       valTxt = cleanPdfText(el.value);
     }
     if (!valTxt) continue;
-    items.push({ label: labelTxt, value: valTxt });
+    items.push({ key: el.dataset.k || el.dataset.key || '', label: labelTxt, value: valTxt, rawValue: el.type === 'checkbox' ? el.checked : el.value });
   }
   return items;
 }
@@ -903,7 +909,9 @@ export async function extractSpecFromDom(cfg) {
       const cardTitle = cleanPdfText(cardEl.querySelector('.card-title')?.textContent) || 'Diagram';
       const caption = cleanPdfText(cardEl.querySelector('.clause-tag, .card-clause, .badge')?.textContent) || '';
       if (svgEl) {
-        const img = await rasterizeSvgToJpeg(svgEl);
+        const img = cfg.imageFormat === 'png'
+          ? await rasterizeSvgToImage(svgEl, 'png', 1100, 450)
+          : await rasterizeSvgToJpeg(svgEl);
         if (img) diagrams.push({ title: cardTitle, caption, ...img });
       }
       const tbl = cardEl.querySelector('table.calc-table');

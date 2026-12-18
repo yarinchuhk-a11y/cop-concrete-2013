@@ -201,9 +201,14 @@ function buildStylesRegistry() {
   const edgeXml = (tag, kind) => {
     if (!kind) return `<${tag}/>`;
     if (kind === 'thin_gray') return `<${tag} style="thin"><color rgb="FFCBD5E1"/></${tag}>`;
+    if (kind === 'thin_light') return `<${tag} style="thin"><color rgb="FFE2E8F0"/></${tag}>`;
     if (kind === 'thin_mid') return `<${tag} style="thin"><color rgb="FF94A3B8"/></${tag}>`;
+    if (kind === 'thin_grn') return `<${tag} style="thin"><color rgb="FF86EFAC"/></${tag}>`;
+    if (kind === 'thin_red') return `<${tag} style="thin"><color rgb="FFFCA5A5"/></${tag}>`;
+    if (kind === 'thin_amb') return `<${tag} style="thin"><color rgb="FFFCD34D"/></${tag}>`;
     if (kind === 'thin_blk') return `<${tag} style="thin"><color rgb="FF000000"/></${tag}>`;
     if (kind === 'med_blk') return `<${tag} style="medium"><color rgb="FF000000"/></${tag}>`;
+    if (kind === 'thick_navy') return `<${tag} style="thick"><color rgb="FF0F2942"/></${tag}>`;
     if (kind === 'dbl_blk') return `<${tag} style="double"><color rgb="FF000000"/></${tag}>`;
     return `<${tag}/>`;
   };
@@ -226,6 +231,18 @@ function buildStylesRegistry() {
   const B_TOTAL = getBorderId('thin_mid', 'thin_mid', 'med_blk', 'dbl_blk');
   const B_INP = getBorderId('thin_mid', 'thin_mid', 'thin_mid', 'thin_mid');
   const B_ROW = getBorderId('', '', '', 'thin_gray');
+  const B_KV = getBorderId('', '', '', 'thin_light');
+  const B_BOX_GRAY = getBorderId('thin_mid', 'thin_mid', 'thin_mid', 'thin_mid');
+  const B_BOX_LT = getBorderId('thin_gray', 'thin_gray', 'thin_gray', 'thin_gray');
+  const B_FBOX_TOP = getBorderId('thick_navy', 'thin_light', 'thin_light', '');
+  const B_FBOX_MID = getBorderId('thick_navy', 'thin_light', '', '');
+  const B_FBOX_BOT = getBorderId('thick_navy', 'thin_light', '', 'thin_light');
+  const B_FBOX_ONE = getBorderId('thick_navy', 'thin_light', 'thin_light', 'thin_light');
+  const B_OK_BOX = getBorderId('thin_grn', 'thin_grn', 'thin_grn', 'thin_grn');
+  const B_FAIL_BOX = getBorderId('thin_red', 'thin_red', 'thin_red', 'thin_red');
+  const B_WARN_BOX = getBorderId('thin_amb', 'thin_amb', 'thin_amb', 'thin_amb');
+  const B_SUM_TOP = getBorderId('thin_gray', 'thin_gray', 'thin_gray', '');
+  const B_SUM_BOT = getBorderId('thin_gray', 'thin_gray', '', 'thin_gray');
 
   const xfs = [];
   const xfMeta = [];
@@ -355,12 +372,48 @@ function buildStylesRegistry() {
     TOTAL_UR_PASS: addXfSpec({ numFmtId: 164, fontId: 6, fillId: 7, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
     TOTAL_UR_FAIL: addXfSpec({ numFmtId: 164, fontId: 7, fillId: 8, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
     TOTAL_PCT_PASS: addXfSpec({ numFmtId: 165, fontId: 6, fillId: 7, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
-    TOTAL_PCT_FAIL: addXfSpec({ numFmtId: 165, fontId: 7, fillId: 8, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' })
+    TOTAL_PCT_FAIL: addXfSpec({ numFmtId: 165, fontId: 7, fillId: 8, borderId: B_TOTAL, hAlign: 'right', vAlign: 'center' }),
+
+    // PDF-Mirror Formal Sheet 1 Styles (exact match to exportPdf.js)
+    YC_PAGE_STR: addXfSpec({ fontId: 0, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    PDF_SUM_TOP: addXfSpec({ fontId: 1, fillId: 4, borderId: B_SUM_TOP, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_SUM_BOT: addXfSpec({ fontId: 12, fillId: 4, borderId: B_SUM_BOT, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_INP_HDR_L: addXfSpec({ fontId: 1, fillId: 2, borderId: B_BOX_GRAY, hAlign: 'left', vAlign: 'center', indent: 1 }),
+    PDF_INP_HDR_R: addXfSpec({ fontId: 1, fillId: 2, borderId: B_BOX_GRAY, hAlign: 'right', vAlign: 'center' }),
+    PDF_INP_LBL: addXfSpec({ fontId: 12, fillId: 0, borderId: B_BOX_LT, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_INP_VAL_TXT: addXfSpec({ fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center', wrap: true }),
+    PDF_INP_VAL_0: addXfSpec({ numFmtId: 167, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    PDF_INP_VAL_1: addXfSpec({ numFmtId: 166, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    PDF_INP_VAL_2: addXfSpec({ numFmtId: 168, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    PDF_INP_VAL_C: addXfSpec({ numFmtId: 172, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    PDF_INP_VAL_T: addXfSpec({ numFmtId: 173, fontId: 5, fillId: 5, borderId: B_INP, hAlign: 'right', vAlign: 'center' }),
+    PDF_INP_EMPTY: addXfSpec({ fontId: 0, fillId: 0, borderId: B_BOX_LT, hAlign: 'right', vAlign: 'center' }),
+    PDF_FIG_BOX: addXfSpec({ fontId: 0, fillId: 0, borderId: B_BOX_GRAY, hAlign: 'center', vAlign: 'center' }),
+    PDF_FIG_CAP: addXfSpec({ fontId: 1, fillId: 3, borderId: B_BOX_GRAY, hAlign: 'center', vAlign: 'center', wrap: true }),
+    PDF_CHK_TITLE: addXfSpec({ fontId: 4, fillId: 0, borderId: B_NONE, hAlign: 'left', vAlign: 'center', wrap: true }),
+    PDF_KV_LBL: addXfSpec({ fontId: 12, fillId: 0, borderId: B_KV, hAlign: 'left', vAlign: 'center', wrap: true }),
+    PDF_KV_VAL: addXfSpec({ fontId: 16, fillId: 0, borderId: B_KV, hAlign: 'right', vAlign: 'center', wrap: true }),
+    PDF_FBOX_TOP: addXfSpec({ fontId: 14, fillId: 4, borderId: B_FBOX_TOP, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_FBOX_MID: addXfSpec({ fontId: 15, fillId: 4, borderId: B_FBOX_MID, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_FBOX_BOT: addXfSpec({ fontId: 17, fillId: 4, borderId: B_FBOX_BOT, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_FBOX_ONE: addXfSpec({ fontId: 14, fillId: 4, borderId: B_FBOX_ONE, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_NOTE: addXfSpec({ fontId: 12, fillId: 3, borderId: B_BOX_LT, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_NOTE_WARN: addXfSpec({ fontId: 8, fillId: 9, borderId: B_WARN_BOX, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_REM_TXT: addXfSpec({ fontId: 18, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'top', wrap: true }),
+    PDF_REM_UR_PASS: addXfSpec({ fontId: 6, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    PDF_REM_UR_WARN: addXfSpec({ fontId: 8, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    PDF_REM_UR_FAIL: addXfSpec({ fontId: 7, fillId: 0, borderId: B_NONE, hAlign: 'center', vAlign: 'center' }),
+    PDF_REM_OK: addXfSpec({ fontId: 6, fillId: 7, borderId: B_OK_BOX, hAlign: 'center', vAlign: 'center' }),
+    PDF_REM_FAIL: addXfSpec({ fontId: 7, fillId: 8, borderId: B_FAIL_BOX, hAlign: 'center', vAlign: 'center' }),
+    PDF_REM_WARN: addXfSpec({ fontId: 8, fillId: 9, borderId: B_WARN_BOX, hAlign: 'center', vAlign: 'center' }),
+    PDF_CONC_PASS: addXfSpec({ fontId: 6, fillId: 7, borderId: B_OK_BOX, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_CONC_FAIL: addXfSpec({ fontId: 7, fillId: 8, borderId: B_FAIL_BOX, hAlign: 'left', vAlign: 'center', wrap: true, indent: 1 }),
+    PDF_SIGN: addXfSpec({ fontId: 14, fillId: 4, borderId: B_BOX_GRAY, hAlign: 'left', vAlign: 'top', wrap: true, indent: 1 })
   };
 
   const toXml = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="8">
+  <numFmts count="10">
     <numFmt numFmtId="164" formatCode="0.000"/>
     <numFmt numFmtId="165" formatCode="0.0%"/>
     <numFmt numFmtId="166" formatCode="#,##0.0"/>
@@ -369,8 +422,10 @@ function buildStylesRegistry() {
     <numFmt numFmtId="169" formatCode="0.0000"/>
     <numFmt numFmtId="170" formatCode="m/yyyy"/>
     <numFmt numFmtId="171" formatCode="&quot;Page &quot;0&quot; of 2&quot;"/>
+    <numFmt numFmtId="172" formatCode="&quot;C&quot;0"/>
+    <numFmt numFmtId="173" formatCode="&quot;T&quot;0"/>
   </numFmts>
-  <fonts count="14">
+  <fonts count="19">
     <font><sz val="9"/><color rgb="FF0F172A"/><name val="Arial"/></font>
     <font><b/><sz val="9"/><color rgb="FF0F172A"/><name val="Arial"/></font>
     <font><b/><sz val="10"/><color rgb="FF0F2942"/><name val="Arial"/></font>
@@ -385,6 +440,11 @@ function buildStylesRegistry() {
     <font><b/><sz val="9.5"/><color rgb="FF0F172A"/><name val="Arial"/></font>
     <font><sz val="8.5"/><color rgb="FF1F2937"/><name val="Arial"/></font>
     <font><b/><sz val="9.5"/><color rgb="FF000000"/><name val="Arial"/></font>
+    <font><b/><sz val="8"/><color rgb="FF0F172A"/><name val="Arial"/></font>
+    <font><sz val="8"/><color rgb="FF0F2942"/><name val="Courier New"/></font>
+    <font><b/><sz val="8.5"/><color rgb="FF0F172A"/><name val="Courier New"/></font>
+    <font><sz val="8"/><color rgb="FF334155"/><name val="Courier New"/></font>
+    <font><sz val="7.5"/><color rgb="FF475569"/><name val="Arial"/></font>
   </fonts>
   <fills count="10">
     <fill><patternFill patternType="none"/></fill>
@@ -413,8 +473,10 @@ function buildStylesRegistry() {
   return reg;
 }
 
-// YC Style Standard 13-Column Widths (A..M): A=gutter, B=Item, C=indent, D:K=Calculation, L:M=Remark
+// YC Style Standard 13-Column Widths (A..M) for Formula Engine & Schedule
 const YC_COL_WIDTHS = [2.5, 7.2, 2.5, 18.5, 14.0, 10.0, 10.5, 11.5, 18.0, 11.8, 8.8, 13.2, 13.5];
+// YC Style PDF-Mirror 13-Column Widths (A..M): exact 50/50 split in D:G vs H:K & 17.4% Remark L:M
+const PDF_MIRROR_COL_WIDTHS = [1.5, 7.5, 1.8, 17.5, 12.5, 11.5, 11.0, 17.5, 12.5, 11.5, 11.0, 11.5, 12.5];
 
 class SheetBuilder {
   constructor(colWidths, styleReg = null, ycOptions = null) {
@@ -423,6 +485,9 @@ class SheetBuilder {
     this.ycOptions = ycOptions; // { colStart: 2, colEnd: 13, hasDividers: true }
     this.rows = [];
     this.merges = [];
+    this.rowBreaks = [];
+    this.pagesMeta = null; // optional [{ rTop, rHdr, rBot }] for multi-page closed A4 frames
+    this.drawingRelId = null;
     this.subSecCounter = 0;
   }
   nextRowNum() { return this.rows.length + 1; }
@@ -464,43 +529,45 @@ class SheetBuilder {
     return r;
   }
 
-  // Add standard YC Style Header Block (Rows 1..4: B2:M4, or A2:<lastCol>4 on wide N-M sheets)
-  addYcTitleBlock({ projectText, projectFormula = null, structureText, structureFormula = null, pageNum = 1, lang = 'en', totalCols = 13, structureEditable = false }) {
+  // Add standard YC Style Header Block (at Row 2 initially, or any row for multi-page PDF mirror)
+  addYcTitleBlock({ projectText, projectFormula = null, structureText, structureFormula = null, pageNum = 1, pageText = null, lang = 'en', totalCols = 13, structureEditable = false, skipTopGutter = false }) {
     const S = this.styleReg.S;
     const isZh = lang === 'zh';
     const lastCol = Math.max(13, totalCols);
     const cStart = (this.ycOptions && this.ycOptions.colStart) ? this.ycOptions.colStart : 2;
-    // Row 1: top margin
-    this.addRow([], 8);
+    if (!skipTopGutter) this.addRow([], 6);
 
-    // Row 2: KEWISK (cStart..D, rows 2..3) | Project: (E2) | Project Title (F2:K2) | Date: (L2) | =NOW() (M2)
+    const rTop = this.nextRowNum();
+    // Top row: KEWISK (cStart..D, 2 rows) | Project: (E) | Project Title (F:K) | Date: (L) | =NOW() (M)
     const r2 = new Array(lastCol).fill(null);
-    for (let c = cStart - 1; c <= 3; c++) r2[c] = { v: c === cStart - 1 ? 'KEWISK\nKewisk Engineering & Consulting Co. Ltd.' : '', s: S.YC_LOGO };
-    r2[4] = { v: isZh ? '項目 Project:' : 'Project:', s: S.YC_META_LBL };
+    for (let c = cStart - 1; c <= 3; c++) r2[c] = { v: c === cStart - 1 ? 'KEWISK\nKewisk Engineering &\nConsulting Co. Ltd.' : '', s: S.YC_LOGO };
+    r2[4] = { v: isZh ? '項目:' : 'Project:', s: S.YC_META_LBL };
     r2[5] = projectFormula ? { f: projectFormula, t: 'str', v: projectText, s: S.YC_META_VAL } : { v: projectText, s: S.YC_META_VAL };
     for (let c = 6; c <= 10; c++) r2[c] = { v: '', s: S.YC_META_VAL };
-    r2[11] = { v: isZh ? '日期 Date:' : 'Date:', s: S.YC_META_LBL };
+    r2[11] = { v: isZh ? '日期:' : 'Date:', s: S.YC_META_LBL };
     const nowDate = new Date();
     const excelSerial = Math.floor((nowDate.getTime() - Date.UTC(1899, 11, 30)) / 86400000);
     r2[12] = { f: 'NOW()', v: excelSerial, s: S.YC_DATE };
     for (let c = 13; c < lastCol; c++) r2[c] = { v: '', s: S.YC_DATE };
-    this.addRow(r2, 20);
+    this.addRow(r2, 22);
 
-    // Row 3: (logo merged) | Structure: (E3) | Member Ref (F3:K3) | Page: (L3) | Page X of 2 (M3)
+    const rMeta2 = this.nextRowNum();
+    // Second row: (logo merged) | Structure: (E) | Member Ref (F:K) | Page: (L) | Page X of N (M)
     const r3 = new Array(lastCol).fill(null);
     for (let c = cStart - 1; c <= 3; c++) r3[c] = { v: '', s: S.YC_LOGO };
-    r3[4] = { v: isZh ? '結構 Structure:' : 'Structure:', s: S.YC_META_LBL };
+    r3[4] = { v: isZh ? '結構:' : 'Structure:', s: S.YC_META_LBL };
     const structStyle = structureEditable ? S.YC_META_INP : S.YC_META_VAL;
     r3[5] = structureFormula ? { f: structureFormula, t: 'str', v: structureText, s: structStyle } : { v: structureText, s: structStyle };
     for (let c = 6; c <= 10; c++) r3[c] = { v: '', s: structStyle };
-    r3[11] = { v: isZh ? '頁數 Page:' : 'Page:', s: S.YC_META_LBL };
-    r3[12] = { v: pageNum, s: S.YC_PAGE };
-    for (let c = 13; c < lastCol; c++) r3[c] = { v: '', s: S.YC_PAGE };
-    this.addRow(r3, 20);
+    r3[11] = { v: isZh ? '頁數:' : 'Page:', s: S.YC_META_LBL };
+    r3[12] = pageText !== null ? { v: pageText, s: S.YC_PAGE_STR } : { v: pageNum, s: S.YC_PAGE };
+    for (let c = 13; c < lastCol; c++) r3[c] = { v: '', s: pageText !== null ? S.YC_PAGE_STR : S.YC_PAGE };
+    this.addRow(r3, 22);
 
-    // Row 4: Gray Item | Calculation | Remark Header Bar
+    const rHdr = this.nextRowNum();
+    // Third row: Gray Item | Calculation | Remark Header Bar
     const r4 = new Array(lastCol).fill(null);
-    r4[cStart - 1] = { v: isZh ? '項目 Item' : 'Item', s: S.YC_COL_HDR };
+    r4[cStart - 1] = { v: isZh ? '項目' : 'Item', s: S.YC_COL_HDR };
     if (cStart === 1) r4[1] = { v: '', s: S.YC_COL_HDR };
     r4[2] = { v: isZh ? '計算內容 Calculation' : 'Calculation', s: S.YC_COL_HDR };
     for (let c = 3; c <= 10; c++) r4[c] = { v: '', s: S.YC_COL_HDR };
@@ -509,77 +576,81 @@ class SheetBuilder {
     this.addRow(r4, 21);
 
     // Header merges
-    this.merge(cStart, 2, 4, 3);  // B2:D3 (or A2:D3) Logo
-    if (cStart === 1) this.merge(1, 4, 2, 4); // A4:B4 Item
-    this.merge(6, 2, 11, 2);      // F2:K2 Project
-    this.merge(6, 3, 11, 3);      // F3:K3 Structure
+    this.merge(cStart, rTop, 4, rMeta2);
+    if (cStart === 1) this.merge(1, rHdr, 2, rHdr);
+    this.merge(6, rTop, 11, rTop);
+    this.merge(6, rMeta2, 11, rMeta2);
     if (lastCol > 13) {
-      this.merge(13, 2, lastCol, 2);
-      this.merge(13, 3, lastCol, 3);
+      this.merge(13, rTop, lastCol, rTop);
+      this.merge(13, rMeta2, lastCol, rMeta2);
     }
-    this.merge(3, 4, 11, 4);      // C4:K4 Calculation
-    this.merge(12, 4, lastCol, 4); // L4:M4 (or L4:<lastCol>4) Remark
+    this.merge(3, rHdr, 11, rHdr);
+    this.merge(12, rHdr, lastCol, rHdr);
+    return { rTop, rMeta2, rHdr };
   }
 
   // Finalize continuous YC Style outer medium black frame + header gridlines + Item|Calculation|Remark vertical dividers
   finalizeYcFrame() {
     if (!this.ycOptions || !this.styleReg) return;
     const { colStart = 2, colEnd = this.colWidths.length, hasDividers = true } = this.ycOptions;
-    const rowStart = 2;
-    const rowEnd = this.rows.length;
     const S = this.styleReg.S;
+    const pages = (this.pagesMeta && this.pagesMeta.length)
+      ? this.pagesMeta
+      : [{ rTop: 2, rHdr: 4, rBot: this.rows.length }];
 
-    for (let rIdx = rowStart - 1; rIdx < rowEnd; rIdx++) {
-      const row = this.rows[rIdx];
-      const r = row.r;
-      while (row.cells.length < colEnd) row.cells.push(null);
-      for (let c = colStart; c <= colEnd; c++) {
-        if (!row.cells[c - 1]) row.cells[c - 1] = { v: '', s: S.YC_BLANK };
-        const cell = row.cells[c - 1];
-        const baseStyle = cell.s !== undefined ? cell.s : S.YC_BLANK;
-        const ov = {};
+    for (const pg of pages) {
+      const { rTop, rHdr, rBot } = pg;
+      const rMeta2 = rTop + 1;
+      for (let rIdx = rTop - 1; rIdx < rBot; rIdx++) {
+        const row = this.rows[rIdx];
+        if (!row) continue;
+        const r = row.r;
+        while (row.cells.length < colEnd) row.cells.push(null);
+        for (let c = colStart; c <= colEnd; c++) {
+          if (!row.cells[c - 1]) row.cells[c - 1] = { v: '', s: S.YC_BLANK };
+          const cell = row.cells[c - 1];
+          const baseStyle = cell.s !== undefined ? cell.s : S.YC_BLANK;
+          const ov = {};
 
-        // Title block B2:M4 crisp internal thin black gridlines
-        if (r === 2) {
-          if (c === 4) ov.r = 'thin_blk';
-          if (c === 5) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.b = 'thin_blk'; }
-          if (c >= 6 && c <= 11) ov.b = 'thin_blk';
-          if (c === 11) ov.r = 'thin_blk';
-          if (c === 12) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.b = 'thin_blk'; }
-          if (c >= 13) ov.b = 'thin_blk';
-        } else if (r === 3) {
-          if (c === 4) ov.r = 'thin_blk';
-          if (c === 5) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
-          if (c >= 6 && c <= 11) { ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
-          if (c === 11) ov.r = 'thin_blk';
-          if (c === 12) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
-          if (c >= 13) { ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
-          if (c >= colStart && c <= 4) ov.b = 'thin_blk';
-        } else if (r === 4) {
-          ov.t = 'thin_blk';
-          ov.b = 'thin_blk';
-          if (c === 2) ov.r = 'thin_blk';
-          if (c === 3) ov.l = 'thin_blk';
-          if (c === 11) ov.r = 'thin_blk';
-          if (c === 12) ov.l = 'thin_blk';
-        } else if (r >= 5 && hasDividers) {
-          // Continuous Item | Calculation | Remark thin vertical dividers
-          if (c === 2) ov.r = 'thin_blk';
-          if (c === 3) ov.l = 'thin_blk';
-          if (colEnd === 13) {
+          if (r === rTop) {
+            if (c === 4) ov.r = 'thin_blk';
+            if (c === 5) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.b = 'thin_blk'; }
+            if (c >= 6 && c <= 11) ov.b = 'thin_blk';
+            if (c === 11) ov.r = 'thin_blk';
+            if (c === 12) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.b = 'thin_blk'; }
+            if (c >= 13) ov.b = 'thin_blk';
+          } else if (r === rMeta2) {
+            if (c === 4) ov.r = 'thin_blk';
+            if (c === 5) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+            if (c >= 6 && c <= 11) { ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+            if (c === 11) ov.r = 'thin_blk';
+            if (c === 12) { ov.l = 'thin_blk'; ov.r = 'thin_blk'; ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+            if (c >= 13) { ov.t = 'thin_blk'; ov.b = 'thin_blk'; }
+            if (c >= colStart && c <= 4) ov.b = 'thin_blk';
+          } else if (r === rHdr) {
+            ov.t = 'thin_blk';
+            ov.b = 'thin_blk';
+            if (c === 2) ov.r = 'thin_blk';
+            if (c === 3) ov.l = 'thin_blk';
             if (c === 11) ov.r = 'thin_blk';
             if (c === 12) ov.l = 'thin_blk';
+          } else if (r > rHdr && hasDividers) {
+            if (c === 2) ov.r = 'thin_blk';
+            if (c === 3) ov.l = 'thin_blk';
+            if (colEnd === 13) {
+              if (c === 11) ov.r = 'thin_blk';
+              if (c === 12) ov.l = 'thin_blk';
+            }
           }
-        }
 
-        // Outer medium solid black perimeter B2:<colEnd><rowEnd>
-        if (r === rowStart) ov.t = 'med_blk';
-        if (r === rowEnd) ov.b = 'med_blk';
-        if (c === colStart) ov.l = 'med_blk';
-        if (c === colEnd) ov.r = 'med_blk';
+          if (r === rTop) ov.t = 'med_blk';
+          if (r === rBot) ov.b = 'med_blk';
+          if (c === colStart) ov.l = 'med_blk';
+          if (c === colEnd) ov.r = 'med_blk';
 
-        if (Object.keys(ov).length > 0) {
-          cell.s = this.styleReg.withBorders(baseStyle, ov);
+          if (Object.keys(ov).length > 0) {
+            cell.s = this.styleReg.withBorders(baseStyle, ov);
+          }
         }
       }
     }
@@ -614,11 +685,17 @@ class SheetBuilder {
     const mergesXml = this.merges.length
       ? `<mergeCells count="${this.merges.length}">${this.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '';
+    const breaksXml = this.rowBreaks.length
+      ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map(id => `<brk id="${id}" max="16383" man="1"/>`).join('')}</rowBreaks>`
+      : '';
+    const drawingXml = this.drawingRelId ? `<drawing r:id="${this.drawingRelId}"/>` : '';
     const tabAttr = tabSelected ? ' tabSelected="1"' : '';
     const showGrid = this.ycOptions ? ' showGridLines="0"' : '';
     const fitH = (this.ycOptions && this.ycOptions.fitOnePage) ? '1' : '0';
+    const mH = this.pagesMeta ? '0.28' : '0.35';
+    const mV = this.pagesMeta ? '0.30' : '0.4';
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
   <dimension ref="A1:${colLetter(maxCol)}${maxRow}"/>
   <sheetViews><sheetView${showGrid}${tabAttr} workbookViewId="0"/></sheetViews>
@@ -628,8 +705,10 @@ class SheetBuilder {
     ${rowsXml}
   </sheetData>
   ${mergesXml}
-  <pageMargins left="0.35" right="0.35" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>
+  <pageMargins left="${mH}" right="${mH}" top="${mV}" bottom="${mV}" header="0.15" footer="0.15"/>
   <pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="${fitH}"/>
+  ${breaksXml}
+  ${drawingXml}
 </worksheet>`;
   }
 }
@@ -663,13 +742,16 @@ function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
   const projTitle = L(`HKBD CoP Concrete 2013 — ${moduleTitleEn}`, `香港屋宇署混凝土守則 2013 — ${moduleTitleZh}`);
   const structTitle = refText || 'RC-1';
   styleReg._lastMeta = { projTitle, structTitle };
+  const engMeta = { sb, inputCells: [], summaryRows: [], rTotal: 0, rVerdict: 0, projTitle, structTitle, overallPass: true, overallMaxUR: 0, governingCheck: '' };
+  styleReg._engineCtx = engMeta;
   sb.addYcTitleBlock({
     projectText: projTitle,
     structureText: structTitle,
-    pageNum: 1,
+    pageNum: 2,
+    pageText: 'Page 2 of 3',
     lang,
     totalCols: 13,
-    structureEditable: true
+    structureEditable: false
   });
   const rRef = 3; // Structure / Member Ref lives in F3 (logical B3 -> F3 via YC_COL_MAP!)
 
@@ -726,6 +808,13 @@ function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
     const r = sb.addRow(rowCells, autoH);
     sb.merge(4, r, 5, r); // D:E Parameter
     sb.merge(7, r, 9, r); // G:I Formula / Basis
+    const inpStyles = [S.INP_0, S.INP_1, S.INP_2, S.INP_3, S.INP_4];
+    if (valCell && inpStyles.includes(valCell.s)) {
+      engMeta.inputCells.push({ r, col: 10, sym, param, val: valCell.v, style: valCell.s });
+    }
+    if (limCell && inpStyles.includes(limCell.s)) {
+      engMeta.inputCells.push({ r, col: 12, sym, param, val: limCell.v, style: limCell.s, auxLbl: statusCell ? String(statusCell.v || '') : '' });
+    }
     return r;
   };
 
@@ -867,6 +956,12 @@ function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
     sb.merge(7, rSign, 8, rSign);
     sb.merge(10, rSign, 11, rSign);
 
+    engMeta.summaryRows = summaryItems.map((it, idx) => ({ ...it, r: sumFirst + idx }));
+    engMeta.rTotal = rTotal;
+    engMeta.rVerdict = rVerdict;
+    engMeta.overallPass = overallPass;
+    engMeta.overallMaxUR = overallMaxUR;
+    engMeta.governingCheck = governingCheck;
     return { rRef, rTotal };
   };
 
@@ -1254,7 +1349,7 @@ function buildBeamWorkbook(d, res, lang, S) {
     ], lang, S
   );
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: sheet2Xml };
 }
 
 // ==================== MODULE 2: RC SLAB ====================
@@ -1360,7 +1455,7 @@ function buildSlabWorkbook(d, res, lang, S) {
     ], lang, S
   );
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: sheet2Xml };
 }
 
 // ==================== MODULE 3: RC COLUMN (WITH LIVE N-M ENVELOPE SHEET) ====================
@@ -1463,7 +1558,7 @@ function buildColumnWorkbook(d, res, lang, S) {
     { name: L('HK Detailing & Slenderness', '香港 Cl. 9.5 構造'), sym: 'UR_det', clause: 'Cl. 9.5.1 (0.8%–6.0%)', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, rb.rhoPct / 6) : 1.05, pass: dt.pass }
   ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), nmSheet.xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml };
 }
 
 // ==================== LIVE CIRCULAR-SEGMENT N-M ENVELOPE SHEET (CIRCULAR COLUMN) ====================
@@ -1682,7 +1777,7 @@ function buildCircularColumnWorkbook(d, res, lang, S) {
     { name: L('HK Detailing & Slenderness', '香港 Cl. 9.5 構造'), sym: 'UR_det', clause: 'Cl. 9.5 (n≥6, 0.8%–6.0%)', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, rb.rhoPct / 6) : 1.05, pass: dt.pass }
   ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), nmSheet.xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml };
 }
 
 // ==================== MODULE 4: RC WALL (WITH LIVE IN-PLANE & OUT-OF-PLANE N-M SHEET) ====================
@@ -1783,7 +1878,7 @@ function buildWallWorkbook(d, res, lang, S) {
     { name: L('HK Wall Detailing & Slenderness', '香港 Cl. 9.6 構造'), sym: 'UR_det', clause: 'Cl. 9.6', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, sl.slenderness / sl.maxSlendLimit) : 1.05, pass: dt.pass }
   ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), nmSheet.xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml };
 }
 
 // ==================== MODULE 5: PUNCHING SHEAR ====================
@@ -1865,7 +1960,7 @@ function buildPunchingWorkbook(d, res, lang, S) {
     ], lang, S
   );
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: sheet2Xml };
 }
 
 // ==================== MODULE 6: PAD FOOTING ====================
@@ -1973,7 +2068,7 @@ function buildFootingWorkbook(d, res, lang, S) {
     ], lang, S
   );
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: sheet2Xml };
 }
 
 // ==================== MODULE 7: RC STAIRCASE ====================
@@ -2069,7 +2164,7 @@ function buildStairWorkbook(d, res, lang, S) {
     ], lang, S
   );
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: sheet2Xml };
 }
 
 // ==================== MODULE 8: RC WATER TANK (HKBD CoP 2013 + BS 8007) ====================
@@ -2183,11 +2278,697 @@ function buildWaterTankWorkbook(d, res, lang, S) {
     ], lang, S
   );
 
-  return { sheetNames, sheetsXml: [sb.toXml('portrait', true), sheet2Xml] };
+  return { sheetNames, engSb: sb, sheet3Xml: sheet2Xml };
 }
 
-// ==================== WORKBOOK PACKAGING (YC STYLE WITH PRINT_AREA & FULLCALCONLOAD) ====================
-export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
+// ==================== PDF-MIRROR FORMAL SHEET 1 (WITH OPENXML PNG DIAGRAMS & LIVE ENGINE LINKS) ====================
+const ENGINE_INPUT_MAP = {
+  beam: { fcu: ['f_cu', 10], fy: ['f_y', 10], fyv: ['f_yv', 10], cover: ['c', 10], bw: ['b_w', 10], bf: ['b_f', 10], hf: ['h_f', 10], h: ['h', 10], span_m: ['L', 10], M_kNm: ['M', 10], V_kN: ['V', 10], T_kNm: ['T', 10], nBot: ['n_bot', 10], diaBot: ['Ø_bot', 10], nTop: ['n_top', 10], diaTop: ['Ø_top', 10], linkLegs: ['n_legs', 10], linkDia: ['Ø_link', 10], linkSpacing: ['s_v', 10] },
+  slab: { fcu: ['f_cu', 10], fy: ['f_y', 10], cover: ['c', 10], h: ['h', 10], lx_m: ['l_x', 10], ly_m: ['l_y', 10], gk_kPa: ['G_k', 10], qk_kPa: ['Q_k', 10], diaX: ['Ø_x', 10], spacingX: ['s_x', 10], diaY: ['Ø_y', 10], spacingY: ['s_y', 10] },
+  column: { fcu: ['f_cu', 10], fy: ['f_y', 10], fyv: ['f_yv', 10], cover: ['c', 10], b: ['b', 10], h: ['h', 10], l0_m: ['l₀', 10], betaX: ['β_x', 10], betaY: ['β_x', 12], N_kN: ['N', 10], Mx_kNm: ['M_x', 10], My_kNm: ['M_y', 10], Vx_kN: ['V_x', 10], nX: ['n_X', 10], nY: ['n_X', 12], barDia: ['Ø_bar', 10], linkDia: ['Ø_link', 10], linkSpacing: ['Ø_link', 12] },
+  circol: { fcu: ['f_cu', 10], fy: ['f_y', 10], fyv: ['f_yv', 10], cover: ['c', 10], D: ['D', 10], l0_m: ['l₀', 10], betaX: ['β_x', 10], betaY: ['β_x', 12], N_kN: ['N', 10], Mx_kNm: ['M_x', 10], My_kNm: ['M_x', 12], Vx_kN: ['V_x', 10], Vy_kN: ['V_x', 12], nBars: ['n', 10], barDia: ['Ø_bar', 10], linkDia: ['Ø_link', 10], linkSpacing: ['Ø_link', 12] },
+  wall: { fcu: ['f_cu', 10], fy: ['f_y', 10], cover: ['c', 10], hw: ['h_w', 10], Lw: ['L_w', 10], l0_m: ['l₀', 10], beta: ['β', 10], N_kN: ['N', 10], Min_kNm: ['M_in', 10], Mout_kNm_m: ['M_out', 10], V_kN: ['V', 10], vertDia: ['Ø_v', 10], vertSpacing: ['Ø_v', 12], horizDia: ['Ø_h', 10], horizSpacing: ['Ø_h', 12] },
+  punching: { fcu: ['f_cu', 10], fyv: ['f_yv', 10], cover: ['c', 10], h: ['h', 10], cx: ['c_x', 10], cy: ['c_x', 12], V_kN: ['V', 10], Mt_kNm: ['M_t', 10], diaX: ['Ø_x', 10], spacingX: ['Ø_x', 12], diaY: ['Ø_y', 10], spacingY: ['Ø_y', 12], linkDia: ['Ø_link', 10], linksPerPerim: ['Ø_link', 12] },
+  footing: { fcu: ['f_cu', 10], fy: ['f_y', 10], cover: ['c', 10], Lx_m: ['L_x', 10], Ly_m: ['L_x', 12], h: ['h', 10], soilDepth_m: ['h', 12], cx: ['c_x', 10], cy: ['c_x', 12], ex_col_mm: ['e_xc', 10], ey_col_mm: ['e_xc', 12], qAllow_kPa: ['q_allow', 10], Nsls_kN: ['N_SLS', 10], Mxsls_kNm: ['Mx_SLS', 10], Mysls_kNm: ['Mx_SLS', 12], Nuls_kN: ['N_ULS', 10], Mxuls_kNm: ['Mx_ULS', 10], Myuls_kNm: ['Mx_ULS', 12], diaX: ['Ø_x', 10], spacingX: ['Ø_x', 12], diaY: ['Ø_y', 10], spacingY: ['Ø_y', 12] },
+  stair: { fcu: ['f_cu', 10], fy: ['f_y', 10], cover: ['c', 10], hw: ['h_w', 10], riser: ['R', 10], going: ['R', 12], nTreads: ['n_T', 10], Lland1_m: ['L₁', 10], Lland2_m: ['L₁', 12], finishes_kPa: ['g_fin', 10], qk_kPa: ['g_fin', 12], diaMain: ['Ø_main', 10], spacingMain: ['Ø_main', 12], diaTop: ['Ø_top', 10], spacingTop: ['Ø_top', 12], diaDist: ['Ø_dist', 10], spacingDist: ['Ø_dist', 12] },
+  tank: { fcu: ['f_cu', 10], fy: ['f_y', 10], cover: ['c', 10], wMax_mm: ['c', 12], Lx_m: ['L_x', 10], Ly_m: ['L_x', 12], H_m: ['H', 10], Hw_m: ['H', 12], gammaW: ['γ_w', 10], tw: ['t_w', 10], tb: ['t_w', 12], vertDia: ['Ø_v', 10], vertSpacing: ['Ø_v', 12], horizDia: ['Ø_h', 10], horizSpacing: ['Ø_h', 12], baseDia: ['Ø_b', 10], baseSpacing: ['Ø_b', 12] }
+};
+
+const REBAR_DIA_KEYS = new Set(['barDia', 'linkDia', 'diaBot', 'diaTop', 'diaX', 'diaY', 'vertDia', 'horizDia', 'baseDia', 'diaMain', 'diaDist']);
+
+function buildDrawingXmlAndRels(anchors) {
+  const anchorXml = anchors.map((a, idx) => `
+  <xdr:oneCellAnchor>
+    <xdr:from>
+      <xdr:col>${a.col0}</xdr:col>
+      <xdr:colOff>${a.colOffEmu}</xdr:colOff>
+      <xdr:row>${a.row0}</xdr:row>
+      <xdr:rowOff>${a.rowOffEmu}</xdr:rowOff>
+    </xdr:from>
+    <xdr:ext cx="${a.cxEmu}" cy="${a.cyEmu}"/>
+    <xdr:pic>
+      <xdr:nvPicPr>
+        <xdr:cNvPr id="${idx + 2}" name="Diagram ${idx + 1}"/>
+        <xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>
+      </xdr:nvPicPr>
+      <xdr:blipFill>
+        <a:blip r:embed="rId${idx + 1}"/>
+        <a:stretch><a:fillRect/></a:stretch>
+      </xdr:blipFill>
+      <xdr:spPr>
+        <a:xfrm><a:off x="0" y="0"/><a:ext cx="${a.cxEmu}" cy="${a.cyEmu}"/></a:xfrm>
+        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+      </xdr:spPr>
+    </xdr:pic>
+    <xdr:clientData/>
+  </xdr:oneCellAnchor>`).join('');
+
+  const drawingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchorXml}
+</xdr:wsDr>`;
+
+  const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${anchors.map((_, idx) => `<Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${idx + 1}.png"/>`).join('\n  ')}
+</Relationships>`;
+
+  const sheetRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
+</Relationships>`;
+
+  return { drawingXml, relsXml, sheetRelsXml };
+}
+
+function buildHeadlessFormalSpec(moduleName, d, res, lang, engMeta) {
+  const isZh = lang === 'zh';
+  const L = (en, zh) => (isZh ? zh : en);
+  const modLabels = isZh
+    ? { beam: '鋼筋混凝土梁', slab: '鋼筋混凝土樓板', column: '鋼筋混凝土矩形柱', circol: '鋼筋混凝土圓形柱', wall: '剪力牆', punching: '無梁板沖切', footing: '獨立基礎', stair: '樓梯', tank: '鋼筋混凝土水缸' }
+    : { beam: 'RC Beam', slab: 'RC Slab', column: 'RC Column', circol: 'RC Circular Column', wall: 'RC Wall', punching: 'Punching Shear', footing: 'Pad Footing', stair: 'Staircase', tank: 'RC Water Tank' };
+
+  const keyMap = ENGINE_INPUT_MAP[moduleName] || {};
+  const inputs = [];
+  for (const [k, pair] of Object.entries(keyMap)) {
+    if (d[k] === undefined || d[k] === null) continue;
+    const matchCell = engMeta.inputCells.find(ic => ic.sym === pair[0] && ic.col === pair[1]);
+    const lbl = matchCell ? (pair[1] === 12 && matchCell.auxLbl ? matchCell.auxLbl : matchCell.param) : k;
+    inputs.push({ key: k, label: lbl, value: String(d[k]), rawValue: d[k] });
+  }
+  inputs.splice(1, 0, { key: 'ref', label: L('Element Ref', '構件編號'), value: String(d.ref || moduleName.toUpperCase()), rawValue: String(d.ref || moduleName.toUpperCase()) });
+
+  const cards = [];
+  const fs = res.formulaSheets || {};
+  const fsKeys = Object.keys(fs);
+  const sumRows = engMeta.summaryRows || [];
+  sumRows.forEach((sr, idx) => {
+    const fSteps = (fsKeys[idx] && Array.isArray(fs[fsKeys[idx]])) ? fs[fsKeys[idx]] : [];
+    cards.push({
+      title: sr.name,
+      clause: sr.clause,
+      badge: sr.pass ? 'PASS' : 'FAIL',
+      badgeType: sr.isNa ? 'info' : (sr.pass ? 'pass' : 'fail'),
+      ur: sr.isNa ? null : sr.val,
+      rows: [[L('Utilization Ratio (UR)', '應力比 (UR)'), `${Number(sr.val || 0).toFixed(3)} (<= 1.000)`]],
+      formulaSteps: fSteps.map(s => ({ label: s.label || '', eq: s.eq || '', sub: s.sub || '' })),
+      note: ''
+    });
+  });
+
+  return {
+    lang,
+    moduleKey: moduleName,
+    moduleLabel: modLabels[moduleName] || moduleName,
+    projectRef: d.ref || moduleName.toUpperCase(),
+    verdict: {
+      pass: !!(res.summary && res.summary.pass),
+      pillText: (res.summary && res.summary.pass) ? 'O.K.' : 'NOT O.K.',
+      title: `${d.ref || moduleName.toUpperCase()} — ${modLabels[moduleName] || moduleName} (C${d.fcu})`,
+      subtitle: `${L('Governing Check: ', '控制驗算項目：')}${res.summary?.governingCheck || ''}`
+    },
+    inputs,
+    diagrams: [],
+    cards
+  };
+}
+
+function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, engSheetName, engMeta, rawSpec) {
+  const styleReg = S._reg;
+  const isZh = lang === 'zh';
+  const L = (en, zh) => (isZh ? zh : en);
+  const spec = rawSpec || buildHeadlessFormalSpec(moduleName, d, res, lang, engMeta);
+  const passWord = L('O.K.', '合格 (O.K.)');
+  const failWord = L('NOT O.K.', '不足 (NOT O.K.)');
+  const today = getLocalDateStr();
+  const shEng = `'${engSheetName.replace(/'/g, "''")}'`;
+  const shCalc = `'${calcSheetName.replace(/'/g, "''")}'`;
+
+  const modLabel = spec.moduleLabel || moduleName.toUpperCase();
+  const projectTitle = isZh
+    ? `香港屋宇署 2013 混凝土守則 - ${modLabel}`
+    : `HKBD CoP Concrete 2013 - ${modLabel}`;
+  const structureTitle = spec.projectRef || d.ref || moduleName.toUpperCase();
+
+  const sb = new SheetBuilder(PDF_MIRROR_COL_WIDTHS, styleReg, { colStart: 2, colEnd: 13, hasDividers: true, fitOnePage: false });
+  const pagesMeta = [];
+  const pageNumCellRows = [];
+  const PAGE_PT_BUDGET = 910; // Exact calibrated A4 portrait row-height budget (zero blank page overflow!)
+  let curPagePt = 0;
+  let curPageTop = 0;
+  let curPageHdr = 0;
+
+  const padPageToBottom = (targetPt) => {
+    let rem = Math.max(12, Math.round(targetPt - curPagePt));
+    while (rem > 0) {
+      const chunk = Math.min(240, rem); // Stay well below Excel's 409 pt max row height
+      sb.addRow([], chunk);
+      rem -= chunk;
+    }
+  };
+
+  const startNewPage = (isFirst) => {
+    if (!isFirst) {
+      padPageToBottom(PAGE_PT_BUDGET);
+      const rBot = sb.rows.length;
+      pagesMeta.push({ rTop: curPageTop, rHdr: curPageHdr, rBot });
+      sb.rowBreaks.push(rBot);
+    }
+    const hdr = sb.addYcTitleBlock({
+      projectText: projectTitle,
+      projectFormula: isFirst ? null : 'F2',
+      structureText: structureTitle,
+      structureFormula: isFirst ? null : 'F3',
+      pageText: `Page ${pagesMeta.length + 1} of 1`,
+      lang,
+      totalCols: 13,
+      structureEditable: isFirst,
+      skipTopGutter: !isFirst
+    });
+    curPageTop = hdr.rTop;
+    curPageHdr = hdr.rHdr;
+    pageNumCellRows.push(hdr.rMeta2);
+    curPagePt = (isFirst ? 6 : 0) + 22 + 22 + 21;
+    sb.addRow([], 6);
+    curPagePt += 6;
+  };
+
+  const addTrackedRow = (cells, height) => {
+    curPagePt += height;
+    return sb.addRow(cells, height);
+  };
+
+  const ensurePageSpace = (neededPt) => {
+    if (curPagePt + neededPt > PAGE_PT_BUDGET && curPagePt > 140) {
+      startNewPage(false);
+    }
+  };
+
+  const estWrapH = (txt, charsPerLine, lineH = 12.5, pad = 4) => {
+    const s = String(txt ?? '');
+    if (!s) return lineH + pad;
+    const lines = Math.max(1, Math.ceil(s.length / Math.max(8, charsPerLine)));
+    return Math.ceil(lines * lineH + pad);
+  };
+
+  // Start Page 1
+  startNewPage(true);
+
+  // Patch Sheet 2 (Formula Engine) Structure cell F3 -> live link from Sheet 1 F3
+  if (engMeta && engMeta.sb && engMeta.sb.rows[2] && engMeta.sb.rows[2].cells[5]) {
+    engMeta.sb.rows[2].cells[5] = { f: `${shCalc}!F3`, t: 'str', v: structureTitle, s: S.YC_META_VAL };
+  }
+
+  // ==================== 1.0 DESIGN DATA, INPUT PARAMETERS & DIAGRAMS ====================
+  const s1Hdr = new Array(13).fill(null);
+  s1Hdr[1] = { v: '1.0', s: S.YC_ITEM };
+  s1Hdr[3] = { v: L('DESIGN DATA, INPUT PARAMETERS & DIAGRAMS', '設計資料、輸入參數及截面圖則'), s: S.YC_SEC_TITLE };
+  for (let c = 4; c <= 10; c++) s1Hdr[c] = { v: '', s: S.YC_SEC_TITLE };
+  s1Hdr[11] = { v: 'HKBD CoP 2013', s: S.PDF_REM_TXT };
+  s1Hdr[12] = { v: '', s: S.PDF_REM_TXT };
+  const r10 = addTrackedRow(s1Hdr, 21);
+  sb.merge(4, r10, 11, r10);
+  sb.merge(12, r10, 13, r10);
+
+  // Compact Summary Box (2 rows, exact mirror of PDF summary box + live O.K. in Remark)
+  const overallPass = engMeta ? !!engMeta.overallPass : !!(spec.verdict && spec.verdict.pass);
+  const sumTop = new Array(13).fill(null);
+  sumTop[3] = { v: spec.verdict?.title || `${structureTitle} — ${modLabel}`, s: S.PDF_SUM_TOP };
+  for (let c = 4; c <= 10; c++) sumTop[c] = { v: '', s: S.PDF_SUM_TOP };
+  sumTop[11] = {
+    f: `IF(${shEng}!J6<=1,"${passWord}","${failWord}")`,
+    t: 'str',
+    v: overallPass ? passWord : failWord,
+    s: overallPass ? S.PDF_REM_OK : S.PDF_REM_FAIL
+  };
+  sumTop[12] = { v: '', s: overallPass ? S.PDF_REM_OK : S.PDF_REM_FAIL };
+  const rSum1 = addTrackedRow(sumTop, 17);
+  sb.merge(4, rSum1, 11, rSum1);
+  sb.merge(12, rSum1, 13, rSum1);
+
+  const sumBot = new Array(13).fill(null);
+  const govPrefix = L('Governing Check: ', '控制驗算項目：');
+  sumBot[3] = {
+    f: `"${govPrefix}"&${shEng}!G6&" (Max UR = "&FIXED(${shEng}!J6,3,TRUE)&")"`,
+    t: 'str',
+    v: `${govPrefix}${engMeta?.governingCheck || ''} (Max UR = ${Number(engMeta?.overallMaxUR || 0).toFixed(3)})`,
+    s: S.PDF_SUM_BOT
+  };
+  for (let c = 4; c <= 10; c++) sumBot[c] = { v: '', s: S.PDF_SUM_BOT };
+  const rSum2 = addTrackedRow(sumBot, 16);
+  sb.merge(4, rSum2, 11, rSum2);
+  addTrackedRow([], 6);
+
+  // 2-Pair Light-Blue (#EAF4FC) Editable Input Parameter Table (exact 4-col PDF grid + live links into Sheet 2!)
+  const inputs = (spec.inputs || []).filter(it => it && it.label && it.value !== undefined && it.value !== '').slice(0, 24);
+  const keyMap = ENGINE_INPUT_MAP[moduleName] || {};
+  const linkedEngineCells = new Set();
+
+  if (inputs.length > 0) {
+    const inpHdr = new Array(13).fill(null);
+    inpHdr[3] = { v: L('Design Input Parameter', '設計輸入參數'), s: S.PDF_INP_HDR_L };
+    inpHdr[4] = { v: '', s: S.PDF_INP_HDR_L };
+    inpHdr[5] = { v: L('Value', '數值'), s: S.PDF_INP_HDR_R };
+    inpHdr[6] = { v: '', s: S.PDF_INP_HDR_R };
+    inpHdr[7] = { v: L('Design Input Parameter', '設計輸入參數'), s: S.PDF_INP_HDR_L };
+    inpHdr[8] = { v: '', s: S.PDF_INP_HDR_L };
+    inpHdr[9] = { v: L('Value', '數值'), s: S.PDF_INP_HDR_R };
+    inpHdr[10] = { v: '', s: S.PDF_INP_HDR_R };
+    inpHdr[11] = { v: L('Blue = Input', '淺藍格 = 輸入'), s: S.PDF_REM_TXT };
+    inpHdr[12] = { v: '', s: S.PDF_REM_TXT };
+    const rIH = addTrackedRow(inpHdr, 17);
+    sb.merge(4, rIH, 5, rIH);
+    sb.merge(6, rIH, 7, rIH);
+    sb.merge(8, rIH, 9, rIH);
+    sb.merge(10, rIH, 11, rIH);
+    sb.merge(12, rIH, 13, rIH);
+
+    const makeInputValCell = (it, targetCol1, targetRow) => {
+      if (!it) return { v: '', s: S.PDF_INP_EMPTY };
+      const k = it.key || '';
+      if (k === 'ref') {
+        return { f: 'F3', t: 'str', v: structureTitle, s: S.PDF_INP_VAL_TXT };
+      }
+      const mapPair = keyMap[k];
+      const numVal = (k && d[k] !== undefined && typeof d[k] === 'number' && Number.isFinite(d[k]))
+        ? d[k]
+        : (it.rawValue !== undefined && it.rawValue !== '' && !isNaN(Number(it.rawValue)) ? Number(it.rawValue) : NaN);
+
+      if (mapPair && Number.isFinite(numVal) && engMeta && engMeta.sb) {
+        const ic = engMeta.inputCells.find(c => c.sym === mapPair[0] && c.col === mapPair[1]);
+        const cellKey = ic ? `${ic.r}:${ic.col}` : '';
+        let valStyle = S.PDF_INP_VAL_0;
+        if (k === 'fcu') valStyle = S.PDF_INP_VAL_C;
+        else if (REBAR_DIA_KEYS.has(k)) valStyle = S.PDF_INP_VAL_T;
+        else if (ic && ic.style === S.INP_1) valStyle = S.PDF_INP_VAL_1;
+        else if (ic && (ic.style === S.INP_2 || ic.style === S.INP_3 || ic.style === S.INP_4)) valStyle = S.PDF_INP_VAL_2;
+        else if (!Number.isInteger(numVal)) valStyle = S.PDF_INP_VAL_2;
+
+        if (ic && !linkedEngineCells.has(cellKey)) {
+          linkedEngineCells.add(cellKey);
+          const s1Coord = `${colLetter(targetCol1)}${targetRow}`;
+          const engRow = engMeta.sb.rows[ic.r - 1];
+          if (engRow && engRow.cells[ic.col - 1]) {
+            const origS = engRow.cells[ic.col - 1].s;
+            const linkedS = origS === S.INP_0 ? S.NUM0 : origS === S.INP_1 ? S.NUM1 : origS === S.INP_2 ? S.NUM2 : origS === S.INP_3 ? S.NUM3 : S.NUM4;
+            engRow.cells[ic.col - 1] = { f: `${shCalc}!${s1Coord}`, v: numVal, s: linkedS };
+          }
+        }
+        return { v: numVal, s: valStyle };
+      }
+      return { v: String(it.value ?? ''), s: S.PDF_INP_VAL_TXT };
+    };
+
+    const pairRows = Math.ceil(inputs.length / 2);
+    for (let i = 0; i < pairRows; i++) {
+      const itL = inputs[i * 2];
+      const itR = inputs[i * 2 + 1] || null;
+      const rCur = sb.nextRowNum();
+      const rh = Math.max(
+        16.5,
+        estWrapH(itL?.label, 27, 11.5, 5),
+        estWrapH(itR?.label, 27, 11.5, 5),
+        estWrapH(itL?.value, 18, 12, 5),
+        estWrapH(itR?.value, 18, 12, 5)
+      );
+      const rowC = new Array(13).fill(null);
+      rowC[3] = { v: itL ? itL.label : '', s: S.PDF_INP_LBL };
+      rowC[4] = { v: '', s: S.PDF_INP_LBL };
+      const vL = makeInputValCell(itL, 6, rCur);
+      rowC[5] = vL;
+      rowC[6] = { v: '', s: vL.s };
+      rowC[7] = { v: itR ? itR.label : '', s: S.PDF_INP_LBL };
+      rowC[8] = { v: '', s: S.PDF_INP_LBL };
+      const vR = makeInputValCell(itR, 10, rCur);
+      rowC[9] = vR;
+      rowC[10] = { v: '', s: vR.s };
+      const r = addTrackedRow(rowC, rh);
+      sb.merge(4, r, 5, r);
+      sb.merge(6, r, 7, r);
+      sb.merge(8, r, 9, r);
+      sb.merge(10, r, 11, r);
+    }
+    addTrackedRow([], 7);
+  }
+
+  // Embedded CAD & N-M Diagrams (exact mirror of PDF Section 1.0 diagram box!)
+  const diagrams = (spec.diagrams || []).filter(dg => dg && dg.pngBytes && dg.pngBytes.length > 100 && dg.widthPx > 0 && dg.heightPx > 0);
+  const drawingAnchors = [];
+  const mediaPngs = [];
+
+  if (diagrams.length > 0) {
+    const EMU_PT = 12700;
+    const calcBoxW_pt = 604; // exact visual width of D:K in points at 105 chars + borders
+    if (diagrams.length === 1) {
+      const dg = diagrams[0];
+      const nImgRows = 12;
+      const imgRowH = 16;
+      const boxH_pt = nImgRows * imgRowH;
+      ensurePageSpace(boxH_pt + 26);
+      const rImgStart = sb.nextRowNum();
+      for (let k = 0; k < nImgRows; k++) {
+        const rc = new Array(13).fill(null);
+        for (let c = 3; c <= 10; c++) rc[c] = { v: '', s: S.PDF_FIG_BOX };
+        addTrackedRow(rc, imgRowH);
+      }
+      sb.merge(4, rImgStart, 11, rImgStart + nImgRows - 1);
+
+      const capC = new Array(13).fill(null);
+      capC[3] = { v: `Figure 1: ${dg.title || 'Section Detail'}${dg.caption ? ` (${dg.caption})` : ''}`, s: S.PDF_FIG_CAP };
+      for (let c = 4; c <= 10; c++) capC[c] = { v: '', s: S.PDF_FIG_CAP };
+      const rCap = addTrackedRow(capC, 17);
+      sb.merge(4, rCap, 11, rCap);
+
+      const sc = Math.min((calcBoxW_pt - 24) / dg.widthPx, (boxH_pt - 12) / dg.heightPx);
+      const dw = dg.widthPx * sc;
+      const dh = dg.heightPx * sc;
+      drawingAnchors.push({
+        col0: 3, // Col D (0-indexed)
+        colOffEmu: Math.max(0, Math.round(((calcBoxW_pt - dw) / 2) * EMU_PT)),
+        row0: rImgStart - 1,
+        rowOffEmu: Math.max(0, Math.round(((boxH_pt - dh) / 2) * EMU_PT)),
+        cxEmu: Math.round(dw * EMU_PT),
+        cyEmu: Math.round(dh * EMU_PT)
+      });
+      mediaPngs.push(dg.pngBytes);
+      addTrackedRow([], 7);
+    } else {
+      for (let idx = 0; idx < diagrams.length; idx += 2) {
+        const d1 = diagrams[idx];
+        const d2 = diagrams[idx + 1] || null;
+        const nImgRows = 11;
+        const imgRowH = 16;
+        const boxH_pt = nImgRows * imgRowH;
+        const slotW_pt = d2 ? calcBoxW_pt / 2 : calcBoxW_pt;
+        ensurePageSpace(boxH_pt + 26);
+        const rImgStart = sb.nextRowNum();
+        for (let k = 0; k < nImgRows; k++) {
+          const rc = new Array(13).fill(null);
+          for (let c = 3; c <= 10; c++) rc[c] = { v: '', s: S.PDF_FIG_BOX };
+          addTrackedRow(rc, imgRowH);
+        }
+        if (d2) {
+          sb.merge(4, rImgStart, 7, rImgStart + nImgRows - 1);
+          sb.merge(8, rImgStart, 11, rImgStart + nImgRows - 1);
+        } else {
+          sb.merge(4, rImgStart, 11, rImgStart + nImgRows - 1);
+        }
+
+        const capC = new Array(13).fill(null);
+        capC[3] = { v: `Fig. ${idx + 1}: ${d1.title || 'Diagram'}`, s: S.PDF_FIG_CAP };
+        for (let c = 4; c <= (d2 ? 6 : 10); c++) capC[c] = { v: '', s: S.PDF_FIG_CAP };
+        if (d2) {
+          capC[7] = { v: `Fig. ${idx + 2}: ${d2.title || 'Diagram'}`, s: S.PDF_FIG_CAP };
+          for (let c = 8; c <= 10; c++) capC[c] = { v: '', s: S.PDF_FIG_CAP };
+        }
+        const rCap = addTrackedRow(capC, 17);
+        if (d2) {
+          sb.merge(4, rCap, 7, rCap);
+          sb.merge(8, rCap, 11, rCap);
+        } else {
+          sb.merge(4, rCap, 11, rCap);
+        }
+
+        const sc1 = Math.min((slotW_pt - 16) / d1.widthPx, (boxH_pt - 10) / d1.heightPx);
+        const w1 = d1.widthPx * sc1, h1 = d1.heightPx * sc1;
+        drawingAnchors.push({
+          col0: 3,
+          colOffEmu: Math.max(0, Math.round(((slotW_pt - w1) / 2) * EMU_PT)),
+          row0: rImgStart - 1,
+          rowOffEmu: Math.max(0, Math.round(((boxH_pt - h1) / 2) * EMU_PT)),
+          cxEmu: Math.round(w1 * EMU_PT),
+          cyEmu: Math.round(h1 * EMU_PT)
+        });
+        mediaPngs.push(d1.pngBytes);
+
+        if (d2) {
+          const sc2 = Math.min((slotW_pt - 16) / d2.widthPx, (boxH_pt - 10) / d2.heightPx);
+          const w2 = d2.widthPx * sc2, h2 = d2.heightPx * sc2;
+          drawingAnchors.push({
+            col0: 7, // Col H (0-indexed)
+            colOffEmu: Math.max(0, Math.round(((slotW_pt - w2) / 2) * EMU_PT)),
+            row0: rImgStart - 1,
+            rowOffEmu: Math.max(0, Math.round(((boxH_pt - h2) / 2) * EMU_PT)),
+            cxEmu: Math.round(w2 * EMU_PT),
+            cyEmu: Math.round(h2 * EMU_PT)
+          });
+          mediaPngs.push(d2.pngBytes);
+        }
+        addTrackedRow([], 7);
+      }
+    }
+  }
+
+  // ==================== 2.0 STEP-BY-STEP STRUCTURAL CALCULATIONS ====================
+  const cards = spec.cards || [];
+  const usedSummaryIdx = new Set();
+  const matchSummaryRow = (card) => {
+    const sRows = engMeta?.summaryRows || [];
+    if (!sRows.length || card.badgeType === 'info') return null;
+    if (Number.isFinite(card.ur)) {
+      let bestIdx = -1, bestDiff = 0.03;
+      sRows.forEach((sr, idx) => {
+        if (usedSummaryIdx.has(idx) || sr.isNa) return;
+        const diff = Math.abs((sr.val || 0) - card.ur);
+        if (diff < bestDiff) { bestDiff = diff; bestIdx = idx; }
+      });
+      if (bestIdx >= 0) { usedSummaryIdx.add(bestIdx); return sRows[bestIdx]; }
+    }
+    // Keyword / detailing fallback for pass/fail cards without explicit UR
+    const tLow = String(card.title || '').toLowerCase();
+    for (let idx = 0; idx < sRows.length; idx++) {
+      if (usedSummaryIdx.has(idx)) continue;
+      const nLow = String(sRows[idx].name || '').toLowerCase();
+      if ((tLow.includes('detail') || tLow.includes('spac') || tLow.includes('thermal')) && (nLow.includes('detail') || nLow.includes('spac') || nLow.includes('thermal') || nLow.includes('構造'))) {
+        usedSummaryIdx.add(idx);
+        return sRows[idx];
+      }
+    }
+    for (let idx = 0; idx < sRows.length; idx++) {
+      if (!usedSummaryIdx.has(idx) && !sRows[idx].isNa) { usedSummaryIdx.add(idx); return sRows[idx]; }
+    }
+    return null;
+  };
+
+  if (cards.length > 0) {
+    ensurePageSpace(65);
+    const s2Hdr = new Array(13).fill(null);
+    s2Hdr[1] = { v: '2.0', s: S.YC_ITEM };
+    s2Hdr[3] = { v: L('STEP-BY-STEP STRUCTURAL CALCULATIONS', '結構設計詳細驗算步驟'), s: S.YC_SEC_TITLE };
+    for (let c = 4; c <= 10; c++) s2Hdr[c] = { v: '', s: S.YC_SEC_TITLE };
+    s2Hdr[11] = { v: 'CoP 2013', s: S.PDF_REM_TXT };
+    s2Hdr[12] = { v: '', s: S.PDF_REM_TXT };
+    const r20 = addTrackedRow(s2Hdr, 21);
+    sb.merge(4, r20, 11, r20);
+    sb.merge(12, r20, 13, r20);
+
+    cards.forEach((card, cIdx) => {
+      const subItem = `2.${cIdx + 1}`;
+      const rows = card.rows || [];
+      const fSteps = card.formulaSteps || [];
+      const cleanTitle = String(card.title || `Check ${cIdx + 1}`).replace(/^\d+\.\s*/, '');
+      const matchedSum = matchSummaryRow(card);
+
+      // Build queue of Remark-column items (Clause, optional live UR, optional live O.K. box)
+      const remQueue = [];
+      if (card.clause) remQueue.push({ kind: 'clause', text: card.clause });
+      if (Number.isFinite(card.ur) || (matchedSum && Number.isFinite(card.ur))) {
+        const uVal = Number.isFinite(card.ur) ? card.ur : matchedSum.val;
+        const uStyle = uVal > 1.0 ? S.PDF_REM_UR_FAIL : (uVal > 0.85 ? S.PDF_REM_UR_WARN : S.PDF_REM_UR_PASS);
+        remQueue.push(matchedSum
+          ? { kind: 'ur', f: `"UR = "&FIXED(${shEng}!J${matchedSum.r},3,TRUE)`, v: `UR = ${uVal.toFixed(3)}`, s: uStyle }
+          : { kind: 'ur', v: `UR = ${uVal.toFixed(3)}`, s: uStyle });
+      }
+      if (card.badgeType === 'pass' || card.badgeType === 'fail' || card.badgeType === 'warn') {
+        const bStyle = card.badgeType === 'fail' ? S.PDF_REM_FAIL : (card.badgeType === 'warn' ? S.PDF_REM_WARN : S.PDF_REM_OK);
+        const bLbl = card.badgeType === 'fail' ? failWord : (card.badgeType === 'warn' ? 'CHECK' : passWord);
+        remQueue.push(matchedSum
+          ? { kind: 'badge', f: `IF(${shEng}!J${matchedSum.r}<=1,"${passWord}","${failWord}")`, v: bLbl, s: bStyle }
+          : { kind: 'badge', v: bLbl, s: bStyle });
+      }
+
+      // Ensure enough vertical room for heading + at least 3 rows so Clause + UR + O.K. never split across a page break
+      ensurePageSpace(remQueue.length >= 3 ? 110 : 75);
+
+      // Collect rows belonging to this check so Remark cells align neatly right next to the check!
+      const checkRowIndices = [];
+      const titleH = Math.max(19, estWrapH(cleanTitle, 78, 12.5, 5));
+      const tRow = new Array(13).fill(null);
+      tRow[1] = { v: subItem, s: S.YC_ITEM };
+      tRow[3] = { v: cleanTitle, s: S.PDF_CHK_TITLE };
+      for (let c = 4; c <= 10; c++) tRow[c] = { v: '', s: S.PDF_CHK_TITLE };
+      const rSub = addTrackedRow(tRow, titleH);
+      sb.merge(4, rSub, 11, rSub);
+      checkRowIndices.push(rSub);
+
+      // Summary key-value rows
+      for (const kv of rows) {
+        const lbl = String(kv[0] || '');
+        const val = String(kv[1] || '');
+        const rh = Math.max(17, estWrapH(lbl, 44, 12, 5), estWrapH(val, 42, 12, 5));
+        ensurePageSpace(rh);
+        const rc = new Array(13).fill(null);
+        rc[3] = { v: lbl, s: S.PDF_KV_LBL };
+        for (let c = 4; c <= 6; c++) rc[c] = { v: '', s: S.PDF_KV_LBL };
+        rc[7] = { v: val, s: S.PDF_KV_VAL };
+        for (let c = 8; c <= 10; c++) rc[c] = { v: '', s: S.PDF_KV_VAL };
+        const r = addTrackedRow(rc, rh);
+        sb.merge(4, r, 7, r);
+        sb.merge(8, r, 11, r);
+        checkRowIndices.push(r);
+      }
+
+      // Indented Formula Step Boxes (thick navy left bar + #F9FAFB fill)
+      for (const fs of fSteps) {
+        const parts = [];
+        if (fs.label) parts.push({ txt: fs.label, s: S.PDF_FBOX_TOP, cpl: 86 });
+        if (fs.eq) parts.push({ txt: fs.eq, s: S.PDF_FBOX_MID, cpl: 82 });
+        if (fs.sub) parts.push({ txt: fs.sub, s: S.PDF_FBOX_BOT, cpl: 82 });
+        if (!parts.length) continue;
+        const heights = parts.map(p => Math.max(14, estWrapH(p.txt, p.cpl, 11.5, 3)));
+        const boxTotalH = heights.reduce((a, b) => a + b, 0) + 4;
+        ensurePageSpace(boxTotalH);
+        parts.forEach((p, pIdx) => {
+          const st = parts.length === 1 ? S.PDF_FBOX_ONE : (pIdx === 0 ? S.PDF_FBOX_TOP : (pIdx === parts.length - 1 ? S.PDF_FBOX_BOT : S.PDF_FBOX_MID));
+          const rc = new Array(13).fill(null);
+          rc[3] = { v: p.txt, s: st };
+          for (let c = 4; c <= 10; c++) rc[c] = { v: '', s: st };
+          const r = addTrackedRow(rc, heights[pIdx]);
+          sb.merge(4, r, 11, r);
+          checkRowIndices.push(r);
+        });
+        addTrackedRow([], 3);
+      }
+
+      // Optional Note Box
+      if (card.note) {
+        const nh = Math.max(17, estWrapH(card.note, 86, 11.5, 5));
+        ensurePageSpace(nh + 4);
+        const nSt = (card.badgeType === 'fail' || card.badgeType === 'warn') ? S.PDF_NOTE_WARN : S.PDF_NOTE;
+        const rc = new Array(13).fill(null);
+        rc[3] = { v: card.note, s: nSt };
+        for (let c = 4; c <= 10; c++) rc[c] = { v: '', s: nSt };
+        const r = addTrackedRow(rc, nh);
+        sb.merge(4, r, 11, r);
+        checkRowIndices.push(r);
+      }
+
+      // Place Remark items (Clause, UR, O.K.) cleanly on the top rows of this check (same page as rSub!)
+      const firstPageRows = checkRowIndices.filter(rn => rn >= curPageTop || rn < (sb.rowBreaks[sb.rowBreaks.length - 1] || 999999));
+      // Better: always keep remQueue anchored starting at rSub (and consecutive rows right after rSub on the same page!)
+      const lastBreakBeforeSub = sb.rowBreaks.find(b => b >= rSub) || 999999;
+      const availRemRows = checkRowIndices.filter(rn => rn >= rSub && rn <= lastBreakBeforeSub);
+      let remCursor = 0;
+      for (const rem of remQueue) {
+        if (remCursor >= availRemRows.length) break;
+        const rTarget = availRemRows[remCursor];
+        const rowObj = sb.rows[rTarget - 1];
+        if (!rowObj) break;
+        if (rem.kind === 'clause') {
+          const cH = estWrapH(rem.text, 22, 10.5, 4);
+          // If clause needs more height than rTarget and next row exists, let rTarget grow smoothly if needed
+          if (cH > rowObj.height && remQueue.length === 1) {
+            const delta = Math.min(26, cH - rowObj.height);
+            rowObj.height += delta;
+            if (rTarget >= curPageTop) curPagePt += delta;
+          } else if (cH > rowObj.height + 8 && availRemRows.length > remCursor + 2) {
+            // Merge 2 rows vertically for long clause text!
+            const rEnd = availRemRows[remCursor + 1];
+            const rowObj2 = sb.rows[rEnd - 1];
+            rowObj.cells[11] = { v: rem.text, s: S.PDF_REM_TXT };
+            rowObj.cells[12] = { v: '', s: S.PDF_REM_TXT };
+            rowObj2.cells[11] = { v: '', s: S.PDF_REM_TXT };
+            rowObj2.cells[12] = { v: '', s: S.PDF_REM_TXT };
+            sb.merge(12, rTarget, 13, rEnd);
+            remCursor += 2;
+            continue;
+          }
+          rowObj.cells[11] = { v: rem.text, s: S.PDF_REM_TXT };
+          rowObj.cells[12] = { v: '', s: S.PDF_REM_TXT };
+          sb.merge(12, rTarget, 13, rTarget);
+          remCursor++;
+        } else if (rem.kind === 'ur') {
+          rowObj.cells[11] = rem.f ? { f: rem.f, t: 'str', v: rem.v, s: rem.s } : { v: rem.v, s: rem.s };
+          rowObj.cells[12] = { v: '', s: rem.s };
+          sb.merge(12, rTarget, 13, rTarget);
+          remCursor++;
+        } else if (rem.kind === 'badge') {
+          rowObj.cells[11] = rem.f ? { f: rem.f, t: 'str', v: rem.v, s: rem.s } : { v: rem.v, s: rem.s };
+          rowObj.cells[12] = { v: '', s: rem.s };
+          sb.merge(12, rTarget, 13, rTarget);
+          remCursor++;
+        }
+      }
+
+      addTrackedRow([], 7);
+    });
+  }
+
+  // ==================== 3.0 CONCLUSION & SIGN-OFF ====================
+  ensurePageSpace(95);
+  const s3Hdr = new Array(13).fill(null);
+  s3Hdr[1] = { v: '3.0', s: S.YC_ITEM };
+  s3Hdr[3] = { v: L('CONCLUSION & SIGN-OFF', '設計總結與簽署'), s: S.YC_SEC_TITLE };
+  for (let c = 4; c <= 10; c++) s3Hdr[c] = { v: '', s: S.YC_SEC_TITLE };
+  const r30 = addTrackedRow(s3Hdr, 21);
+  sb.merge(4, r30, 11, r30);
+
+  const concPassStr = isZh
+    ? `"構件 "&F3&" 全部結構驗算均滿足香港屋宇署 2013 混凝土作業守則要求 (最大應力比 Max UR = "&FIXED(${shEng}!J6,3,TRUE)&")。"`
+    : `"All structural design checks for "&F3&" comply with HKBD Code of Practice for Structural Use of Concrete 2013 (Max UR = "&FIXED(${shEng}!J6,3,TRUE)&")."`;
+  const concFailStr = isZh
+    ? `"構件 "&F3&" 有項目未能滿足香港屋宇署 2013 混凝土作業守則要求 (最大應力比 Max UR = "&FIXED(${shEng}!J6,3,TRUE)&")，請調整截面或配筋。"`
+    : `"One or more design checks for "&F3&" exceed HKBD CoP Concrete 2013 limits (Max UR = "&FIXED(${shEng}!J6,3,TRUE)&"). Revise section or reinforcement."`;
+  const concCached = overallPass
+    ? (isZh ? `構件 ${structureTitle} 全部結構驗算均滿足香港屋宇署 2013 混凝土作業守則要求。` : `All structural design checks for ${structureTitle} comply with HKBD Code of Practice for Structural Use of Concrete 2013.`)
+    : (isZh ? `構件 ${structureTitle} 有項目未能滿足要求，請調整截面或配筋。` : `One or more design checks for ${structureTitle} exceed HKBD CoP Concrete 2013 limits.`);
+
+  const concRow = new Array(13).fill(null);
+  const concSt = overallPass ? S.PDF_CONC_PASS : S.PDF_CONC_FAIL;
+  concRow[3] = { f: `IF(${shEng}!J6<=1,${concPassStr},${concFailStr})`, t: 'str', v: concCached, s: concSt };
+  for (let c = 4; c <= 10; c++) concRow[c] = { v: '', s: concSt };
+  concRow[11] = { f: `IF(${shEng}!J6<=1,"${passWord}","${failWord}")`, t: 'str', v: overallPass ? passWord : failWord, s: overallPass ? S.PDF_REM_OK : S.PDF_REM_FAIL };
+  concRow[12] = { v: '', s: overallPass ? S.PDF_REM_OK : S.PDF_REM_FAIL };
+  const rConc = addTrackedRow(concRow, 28);
+  sb.merge(4, rConc, 11, rConc);
+  sb.merge(12, rConc, 13, rConc);
+
+  addTrackedRow([], 8);
+
+  const signRow = new Array(13).fill(null);
+  signRow[3] = { v: L('Prepared By:', '計算人員 (Prepared By):'), s: S.PDF_SIGN };
+  signRow[4] = { v: '', s: S.PDF_SIGN };
+  signRow[5] = { v: L('Checked By:', '校核人員 (Checked By):'), s: S.PDF_SIGN };
+  signRow[6] = { v: '', s: S.PDF_SIGN };
+  signRow[7] = { v: '', s: S.PDF_SIGN };
+  signRow[8] = { v: `${L('Date:', '日期 (Date):')} ${today}`, s: S.PDF_SIGN };
+  signRow[9] = { v: '', s: S.PDF_SIGN };
+  signRow[10] = { v: '', s: S.PDF_SIGN };
+  const rSign = addTrackedRow(signRow, 30);
+  sb.merge(4, rSign, 5, rSign);
+  sb.merge(6, rSign, 8, rSign);
+  sb.merge(9, rSign, 11, rSign);
+
+  // Pad last page cleanly to full A4 height in safe <=240pt chunks so its closed black frame matches every page with ZERO overflow
+  padPageToBottom(PAGE_PT_BUDGET);
+  pagesMeta.push({ rTop: curPageTop, rHdr: curPageHdr, rBot: sb.rows.length });
+  sb.pagesMeta = pagesMeta;
+
+  // Patch exact "Page k of N" across all pages on Sheet 1
+  const totalPages = pageNumCellRows.length;
+  pageNumCellRows.forEach((rMeta2, idx) => {
+    const rowObj = sb.rows[rMeta2 - 1];
+    if (rowObj && rowObj.cells[12]) {
+      rowObj.cells[12] = { v: `Page ${idx + 1} of ${totalPages}`, s: S.YC_PAGE_STR };
+    }
+  });
+
+  if (drawingAnchors.length > 0) sb.drawingRelId = 'rId1';
+  const drawingPack = drawingAnchors.length > 0 ? buildDrawingXmlAndRels(drawingAnchors) : null;
+  return { sb, drawingPack, mediaPngs, pageCount: totalPages };
+}
+
+// ==================== WORKBOOK PACKAGING (3-SHEET YC STYLE: PDF-MIRROR + LIVE ENGINE + SCHEDULE/N-M) ====================
+export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en', formalSpec = null) {
   const styleReg = buildStylesRegistry();
   const S = styleReg.S;
   let built;
@@ -2201,29 +2982,44 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
   else if (moduleName === 'stair') built = buildStairWorkbook(inputs, result, lang, S);
   else built = buildWaterTankWorkbook(inputs, result, lang, S);
 
-  const { sheetNames, sheetsXml } = built;
-  // Serialize styles.xml AFTER sheets are built so all YC frame composite borders are emitted
+  const engMeta = styleReg._engineCtx;
+  const calcSheetName = lang === 'zh' ? '正式計算書' : 'Calc Sheet';
+  const engSheetName = built.sheetNames[0];
+  const sheet3Name = built.sheetNames[1];
+  const sheetNames = [calcSheetName, engSheetName, sheet3Name];
+
+  // Build Sheet 1 (PDF-Mirror Formal Sheet) & patch live input links into Sheet 2 (Formula Engine)
+  const formal = buildFormalPdfMirrorSheet(moduleName, inputs, result, lang, S, calcSheetName, engSheetName, engMeta, formalSpec);
+
+  // Serialize Sheet 1 (active selected tab!) and Sheet 2 (Formula Engine) AFTER patching links
+  const sheet1Xml = formal.sb.toXml('portrait', true);
+  const sheet2Xml = built.engSb.toXml('portrait', false);
+  const sheet3Xml = built.sheet3Xml;
+
+  // Serialize styles.xml AFTER all sheets have finalized their YC composite borders
   const stylesXml = styleReg.toXml();
 
-  // Compute Print_Area for each sheet from its <dimension ref="A1:ColRow"/>
   const extractPrintArea = (xml, sName, colStartLetter) => {
     const m = xml.match(/<dimension ref="A1:([A-Z]+)(\d+)"\/>/);
     const endCol = m ? m[1] : 'M';
     const endRow = m ? m[2] : '60';
     return `'${sName.replace(/'/g, "''")}'!$${colStartLetter}$2:$${endCol}$${endRow}`;
   };
-  const isWideSheet2 = moduleName === 'column' || moduleName === 'circol' || moduleName === 'wall';
-  const pa1 = extractPrintArea(sheetsXml[0], sheetNames[0], 'B');
-  const pa2 = extractPrintArea(sheetsXml[1], sheetNames[1], isWideSheet2 ? 'A' : 'B');
+  const isWideSheet3 = moduleName === 'column' || moduleName === 'circol' || moduleName === 'wall';
+  const pa1 = extractPrintArea(sheet1Xml, sheetNames[0], 'B');
+  const pa2 = extractPrintArea(sheet2Xml, sheetNames[1], 'B');
+  const pa3 = extractPrintArea(sheet3Xml, sheetNames[2], isWideSheet3 ? 'A' : 'B');
+  const hasDrawings = !!(formal.drawingPack && formal.mediaPngs.length > 0);
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>${hasDrawings ? '\n  <Default Extension="png" ContentType="image/png"/>' : ''}
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hasDrawings ? '\n  <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}
 </Types>`;
 
   const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -2236,11 +3032,13 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
   <sheets>
     <sheet name="${xmlEsc(sheetNames[0])}" sheetId="1" r:id="rId1"/>
     <sheet name="${xmlEsc(sheetNames[1])}" sheetId="2" r:id="rId2"/>
+    <sheet name="${xmlEsc(sheetNames[2])}" sheetId="3" r:id="rId3"/>
   </sheets>
   <definedNames>
     <definedName name="_xlnm.Print_Area" localSheetId="0">${xmlEsc(pa1)}</definedName>
     <definedName name="_xlnm.Print_Area" localSheetId="1">${xmlEsc(pa2)}</definedName>
-    <definedName name="_xlnm.Print_Titles" localSheetId="0">${xmlEsc(`'${sheetNames[0].replace(/'/g, "''")}'!$2:$4`)}</definedName>
+    <definedName name="_xlnm.Print_Area" localSheetId="2">${xmlEsc(pa3)}</definedName>
+    <definedName name="_xlnm.Print_Titles" localSheetId="1">${xmlEsc(`'${sheetNames[1].replace(/'/g, "''")}'!$2:$4`)}</definedName>
   </definedNames>
   <calcPr calcId="191029" fullCalcOnLoad="1"/>
 </workbook>`;
@@ -2249,7 +3047,8 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
+  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
   const entries = [
@@ -2258,19 +3057,29 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en') {
     { name: 'xl/workbook.xml', data: utf8Encode(workbookXml) },
     { name: 'xl/_rels/workbook.xml.rels', data: utf8Encode(workbookRelsXml) },
     { name: 'xl/styles.xml', data: utf8Encode(stylesXml) },
-    { name: 'xl/worksheets/sheet1.xml', data: utf8Encode(sheetsXml[0]) },
-    { name: 'xl/worksheets/sheet2.xml', data: utf8Encode(sheetsXml[1]) }
+    { name: 'xl/worksheets/sheet1.xml', data: utf8Encode(sheet1Xml) },
+    { name: 'xl/worksheets/sheet2.xml', data: utf8Encode(sheet2Xml) },
+    { name: 'xl/worksheets/sheet3.xml', data: utf8Encode(sheet3Xml) }
   ];
+
+  if (hasDrawings) {
+    entries.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: utf8Encode(formal.drawingPack.sheetRelsXml) });
+    entries.push({ name: 'xl/drawings/drawing1.xml', data: utf8Encode(formal.drawingPack.drawingXml) });
+    entries.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: utf8Encode(formal.drawingPack.relsXml) });
+    formal.mediaPngs.forEach((pngBytes, idx) => {
+      entries.push({ name: `xl/media/image${idx + 1}.png`, data: pngBytes });
+    });
+  }
 
   const bytes = buildZipStore(entries);
   const dateStr = getLocalDateStr();
   const refPart = sanitizeFilenamePart(inputs.ref, moduleName.toUpperCase());
   const filename = `CoP_Concrete_2013_${moduleName.toUpperCase()}_${refPart}_C${inputs.fcu}_${dateStr}.xlsx`;
-  return { bytes, filename, sheetNames };
+  return { bytes, filename, sheetNames, pageCount: formal.pageCount };
 }
 
-export function exportConcreteCalcToExcel(moduleName, inputs, result, lang = 'en') {
-  const { bytes, filename } = buildConcreteCalcXlsx(moduleName, inputs, result, lang);
+export function exportConcreteCalcToExcel(moduleName, inputs, result, lang = 'en', formalSpec = null) {
+  const { bytes, filename } = buildConcreteCalcXlsx(moduleName, inputs, result, lang, formalSpec);
   const blob = new Blob([bytes], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   });

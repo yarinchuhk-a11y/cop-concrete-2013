@@ -348,7 +348,7 @@ for (const [mod, inp, res, lang, minFormulas] of excelModules) {
   const fCount = (raw.match(/<f>/g) || []).length;
   assert(isZip, `XLSX valid ZIP header for ${mod} (${lang}, ${bytes.length} B)`);
   assert(filename.endsWith('.xlsx') && !/[\\/:*?"<>|]/.test(filename), `XLSX safe filename for ${mod}: ${filename}`);
-  assert(sheetNames.length === 2 && fCount >= minFormulas, `XLSX ${mod} (${lang}) has >=${minFormulas} live formulas (got ${fCount})`);
+  assert(sheetNames.length === 3 && fCount >= minFormulas, `XLSX ${mod} (${lang}) has 3 sheets & >=${minFormulas} live formulas (got ${sheetNames.length} sheets, ${fCount} formulas)`);
   assert(raw.includes('KEWISK') && raw.includes('showGridLines="0"') && raw.includes('_xlnm.Print_Area') && raw.includes('fullCalcOnLoad="1"') && raw.includes('FFEAF4FC') && raw.includes('O.K.'), `XLSX ${mod} (${lang}) conforms to YC Style A4 frame & formulas`);
   assert(!raw.includes('NaN') && !raw.includes('undefined') && !raw.includes('[object Object]'), `XLSX ${mod} (${lang}) has zero NaN/undefined/[object Object]`);
   if (lang === 'en') {
