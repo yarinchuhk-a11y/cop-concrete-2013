@@ -142,8 +142,10 @@ class DiagramBuilder {
       const r = r1 + i;
       this.setCell(r, 1, { v: i === 0 ? name : '', s: this.S.TEXT });
       this.setCell(r, 2, { v: i + 1, s: this.S.NUM0 });
-      this.setCell(r, 3, { f: p.xf, v: Number.isFinite(p.xv) ? p.xv : 0, s: this.S.NUM2 });
-      this.setCell(r, 4, { f: p.yf, v: Number.isFinite(p.yv) ? p.yv : 0, s: this.S.NUM2 });
+      const xCell = p.na ? { f: p.xf, t: 'e', v: '#N/A', s: this.S.NUM2 } : { f: p.xf, v: Number.isFinite(p.xv) ? p.xv : 0, s: this.S.NUM2 };
+      const yCell = p.na ? { f: p.yf, t: 'e', v: '#N/A', s: this.S.NUM2 } : { f: p.yf, v: Number.isFinite(p.yv) ? p.yv : 0, s: this.S.NUM2 };
+      this.setCell(r, 3, xCell);
+      this.setCell(r, 4, yCell);
     });
     const r2 = r1 + points.length - 1;
     return {
