@@ -3,6 +3,7 @@
 // Design Principle: ONLY Blue-Shaded Input cells hold constants; EVERY calculated cell uses a live Excel formula.
 
 import { TABLE_6_6_CASES } from './slabEngine.js';
+import { buildModuleDiagram, buildChartXml, buildChartDrawing, diagramSheetName } from './excelCharts.js';
 
 // ==================== UTF-8 & CRC32 & MINIMAL ZIP (STORE) ====================
 function utf8Encode(str) {
@@ -489,6 +490,7 @@ class SheetBuilder {
     this.pagesMeta = null; // optional [{ rTop, rHdr, rBot }] for multi-page closed A4 frames
     this.drawingRelId = null;
     this.subSecCounter = 0;
+    this.dataValidations = [];
   }
   nextRowNum() { return this.rows.length + 1; }
   addRow(cells, height = 20) {
@@ -674,6 +676,7 @@ class SheetBuilder {
         const ref = `${colLetter(idx + 1)}${row.r}`;
         const sAttr = cell.s !== undefined ? ` s="${cell.s}"` : '';
         if (cell.f !== undefined) {
+          if (cell.t === 'e') return `<c r="${ref}" t="e"${sAttr}><f>${xmlEsc(cell.f)}</f><v>#N/A</v></c>`;
           if (cell.t === 'str') return `<c r="${ref}" t="str"${sAttr}><f>${xmlEsc(cell.f)}</f><v>${xmlEsc(cell.v ?? '')}</v></c>`;
           return `<c r="${ref}"${sAttr}><f>${xmlEsc(cell.f)}</f><v>${Number.isFinite(cell.v) ? cell.v : 0}</v></c>`;
         }
@@ -684,6 +687,9 @@ class SheetBuilder {
     }).join('\n    ');
     const mergesXml = this.merges.length
       ? `<mergeCells count="${this.merges.length}">${this.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
+      : '';
+    const dvXml = this.dataValidations.length
+      ? `<dataValidations count="${this.dataValidations.length}">${this.dataValidations.map(dv => `<dataValidation type="list" allowBlank="0" showDropDown="0" showErrorMessage="1" showInputMessage="1" errorStyle="stop" errorTitle="${xmlEsc(dv.errorTitle)}" error="${xmlEsc(dv.error)}" promptTitle="${xmlEsc(dv.errorTitle)}" prompt="${xmlEsc(dv.prompt || dv.error)}" sqref="${dv.sqref}"><formula1>${xmlEsc(dv.formula1)}</formula1></dataValidation>`).join('')}</dataValidations>`
       : '';
     const breaksXml = this.rowBreaks.length
       ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map(id => `<brk id="${id}" max="16383" man="1"/>`).join('')}</rowBreaks>`
@@ -705,6 +711,7 @@ class SheetBuilder {
     ${rowsXml}
   </sheetData>
   ${mergesXml}
+  ${dvXml}
   <pageMargins left="${mH}" right="${mH}" top="${mV}" bottom="${mV}" header="0.15" footer="0.15"/>
   <pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="${fitH}"/>
   ${breaksXml}
@@ -808,7 +815,7 @@ function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
     const r = sb.addRow(rowCells, autoH);
     sb.merge(4, r, 5, r); // D:E Parameter
     sb.merge(7, r, 9, r); // G:I Formula / Basis
-    const inpStyles = [S.INP_0, S.INP_1, S.INP_2, S.INP_3, S.INP_4];
+    const inpStyles = [S.INP_0, S.INP_1, S.INP_2, S.INP_3, S.INP_4, S.INP_TXT];
     if (valCell && inpStyles.includes(valCell.s)) {
       engMeta.inputCells.push({ r, col: 10, sym, param, val: valCell.v, style: valCell.s });
     }
@@ -1233,11 +1240,19 @@ function buildBeamWorkbook(d, res, lang, S) {
   const rFyv = addStep(L('Link Yield Strength', '箍筋屈服強度'), 'f_yv', 'f_yvd = 0.87 × f_yv', { v: d.fyv, s: S.INP_0 }, 'N/mm²', { f: `0.87*D${sb.nextRowNum()}`, v: 0.87 * d.fyv, s: S.NUM1 }, { v: 'f_yvd (MPa)', s: S.TEXT_C });
   const rCov = addStep(L('Nominal Cover', '混凝土保護層'), 'c', 'Nominal cover to links', { v: d.cover, s: S.INP_0 }, 'mm');
   const rBw = addStep(L('Beam Web Width', '梁腹板寬度'), 'b_w', 'Web breadth', { v: d.bw, s: S.INP_0 }, 'mm');
-  const rBf = addStep(L('Effective Flange Width', '有效翼緣寬度'), 'b_f', isFlanged ? 'Flanged T/L-beam effective width' : 'Same as bw (Rectangular)', { v: isFlanged ? d.bf : d.bw, s: S.INP_0 }, 'mm', { f: isFlanged ? `MAX(D${rBw},D${sb.nextRowNum()})` : `D${rBw}`, v: g.bf, s: S.NUM0 }, { v: 'b_eff', s: S.TEXT_C });
-  const rHf = addStep(L('Flange Thickness', '翼緣厚度'), 'h_f', isFlanged ? 'Slab/flange depth' : '0 (Rectangular)', { v: isFlanged ? d.hf : 0, s: S.INP_0 }, 'mm');
+  const rBf = addStep(L('Effective Flange Width', '有效翼緣寬度'), 'b_f', isFlanged ? 'Flanged T/L-beam effective width' : 'Same as bw (Rectangular)', isFlanged ? { v: d.bf, s: S.INP_0 } : { f: `D${rBw}`, v: d.bw, s: S.NUM0 }, 'mm', { f: isFlanged ? `MAX(D${rBw},D${sb.nextRowNum()})` : `D${rBw}`, v: g.bf, s: S.NUM0 }, { v: 'b_eff', s: S.TEXT_C });
+  const rHf = addStep(L('Flange Thickness', '翼緣厚度'), 'h_f', isFlanged ? 'Slab/flange depth' : '0 (Rectangular)', isFlanged ? { v: d.hf, s: S.INP_0 } : { f: `0*D${rBw}`, v: 0, s: S.NUM0 }, 'mm');
   const rH = addStep(L('Overall Beam Depth', '梁截面總高'), 'h', 'Overall depth', { v: d.h, s: S.INP_0 }, 'mm');
   const rSpan = addStep(L('Effective Span', '有效跨度'), 'L', 'L_mm = L × 1000', { v: d.span_m, s: S.INP_2 }, 'm', { f: `D${sb.nextRowNum()}*1000`, v: d.span_m * 1000, s: S.NUM0 }, { v: 'L_mm', s: S.TEXT_C });
-  const rBaseLd = addStep(L('Basic Span/Depth Ratio (Rect)', '基本跨高比 (表 7.3)'), 'L/d_0', `Support: ${d.support} (20 simple / 26 cont / 7 cant)`, { v: d.support === 'cantilever' ? 7 : d.support === 'simple' ? 20 : 26, s: S.INP_1 }, '—');
+  const supportWord = d.support === 'cantilever' ? 'cantilever' : d.support === 'simple' ? 'simple' : 'continuous';
+  const rSup = addStep(L('Support condition', '支座條件'), 'sup', 'continuous / simple / cantilever — drives L/d₀', { v: supportWord, s: S.INP_TXT }, '—');
+  const rBaseLd = addStep(L('Basic Span/Depth Ratio (Rect)', '基本跨高比 (表 7.3)'), 'L/d_0', '7 cantilever / 20 simple / 26 continuous; other text = #N/A', { f: `IF(D${rSup}="cantilever",7,IF(D${rSup}="simple",20,IF(D${rSup}="continuous",26,NA())))`, v: d.support === 'cantilever' ? 7 : d.support === 'simple' ? 20 : 26, s: S.NUM1 }, '—');
+  const beamSup = S._reg._engineCtx.inputCells.find(c => c.r === rSup && c.col === 10);
+  if (beamSup) {
+    beamSup.list = ['cantilever', 'simple', 'continuous'];
+    beamSup.listErrorTitle = 'Support';
+    beamSup.listError = 'Choose cantilever, simple, or continuous.';
+  }
   const rM = addStep(L('Design Bending Moment (ULS)', '設計彎矩 (ULS)'), 'M', 'M_Nmm = |M| × 10⁶', { v: d.M_kNm, s: S.INP_1 }, 'kNm', { f: `ABS(D${sb.nextRowNum()})*1000000`, v: Math.abs(d.M_kNm) * 1e6, s: S.NUM0 }, { v: 'N·mm', s: S.TEXT_C });
   const rV = addStep(L('Design Shear Force (ULS)', '設計剪力 (ULS)'), 'V', 'V_N = |V| × 10³', { v: d.V_kN, s: S.INP_1 }, 'kN', { f: `ABS(D${sb.nextRowNum()})*1000`, v: Math.abs(d.V_kN) * 1e3, s: S.NUM0 }, { v: 'N', s: S.TEXT_C });
   const rT = addStep(L('Design Torsion Moment (ULS)', '設計扭矩 (ULS)'), 'T', 'T_Nmm = |T| × 10⁶ (Cl. 6.3)', { v: d.T_kNm || 0, s: S.INP_2 }, 'kNm', { f: `ABS(D${sb.nextRowNum()})*1000000`, v: Math.abs(d.T_kNm || 0) * 1e6, s: S.NUM0 }, { v: 'N·mm', s: S.TEXT_C });
@@ -1558,7 +1573,7 @@ function buildColumnWorkbook(d, res, lang, S) {
     { name: L('HK Detailing & Slenderness', '香港 Cl. 9.5 構造'), sym: 'UR_det', clause: 'Cl. 9.5.1 (0.8%–6.0%)', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, rb.rhoPct / 6) : 1.05, pass: dt.pass }
   ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
 
-  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml };
+  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml, nmRanges: nmSheet.ranges };
 }
 
 // ==================== LIVE CIRCULAR-SEGMENT N-M ENVELOPE SHEET (CIRCULAR COLUMN) ====================
@@ -1777,7 +1792,7 @@ function buildCircularColumnWorkbook(d, res, lang, S) {
     { name: L('HK Detailing & Slenderness', '香港 Cl. 9.5 構造'), sym: 'UR_det', clause: 'Cl. 9.5 (n≥6, 0.8%–6.0%)', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, rb.rhoPct / 6) : 1.05, pass: dt.pass }
   ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
 
-  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml };
+  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml, nmRanges: [nmSheet.range] };
 }
 
 // ==================== MODULE 4: RC WALL (WITH LIVE IN-PLANE & OUT-OF-PLANE N-M SHEET) ====================
@@ -1878,7 +1893,7 @@ function buildWallWorkbook(d, res, lang, S) {
     { name: L('HK Wall Detailing & Slenderness', '香港 Cl. 9.6 構造'), sym: 'UR_det', clause: 'Cl. 9.6', ref: `D${rUrDet}`, val: dt.pass ? Math.min(0.95, sl.slenderness / sl.maxSlendLimit) : 1.05, pass: dt.pass }
   ], res.summary.pass, res.summary.maxUR, res.summary.governingCheck);
 
-  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml };
+  return { sheetNames, engSb: sb, sheet3Xml: nmSheet.xml, nmRanges: nmSheet.ranges };
 }
 
 // ==================== MODULE 5: PUNCHING SHEAR ====================
@@ -2088,7 +2103,14 @@ function buildStairWorkbook(d, res, lang, S) {
   const rNT = addStep(L('Number of Treads (Goings)', '踏步級數 (寬度數)'), 'n_T', 'Risers = n_T + 1', { v: d.nTreads, s: S.INP_0 }, 'nos', { f: `D${sb.nextRowNum()}+1`, v: g.nRisers, s: S.NUM0 }, { v: 'n_Risers', s: S.TEXT_C });
   const rL1 = addStep(L('Bottom & Top Landing Spans', '上下休息平台跨度'), 'L₁', 'Horizontal landing spans', { v: d.Lland1_m, s: S.INP_2 }, 'm', { v: d.Lland2_m, s: S.INP_2 }, { v: 'L₂ (Input)', s: S.TEXT_C });
   const rFin = addStep(L('Finishes gk & Imposed Load qk', '飾面恒載與活載標準值'), 'g_fin', 'HK escape 4.0 / domestic 3.0 kPa', { v: d.finishes_kPa, s: S.INP_2 }, 'kPa', { v: d.qk_kPa, s: S.INP_2 }, { v: 'q_k (Input)', s: S.TEXT_C });
-  const rBasic = addStep(L('Basic L/d Ratio (Table 7.3)', '基本跨高比 (表 7.3)'), 'Basic', isCont ? 'Continuous (26)' : 'Simply Supported (20)', { v: isCont ? 26 : 20, s: S.INP_0 }, '—');
+  const rSup = addStep(L('Support condition', '支座條件'), 'sup', 'simple or continuous — drives L/d and the 0.80 span factor', { v: isCont ? 'continuous' : 'simple', s: S.INP_TXT }, '—');
+  const rBasic = addStep(L('Basic L/d Ratio (Table 7.3)', '基本跨高比 (表 7.3)'), 'Basic', '26 continuous / 20 simple; other text = #N/A', { f: `IF(D${rSup}="continuous",26,IF(D${rSup}="simple",20,NA()))`, v: isCont ? 26 : 20, s: S.NUM0 }, '—');
+  const stairSup = S._reg._engineCtx.inputCells.find(c => c.r === rSup && c.col === 10);
+  if (stairSup) {
+    stairSup.list = ['simple', 'continuous'];
+    stairSup.listErrorTitle = 'Support';
+    stairSup.listError = 'Choose simple or continuous.';
+  }
   const rDiaM = addStep(L('Main Midspan Bar Ø & Spacing', '跨中底筋直徑與間距'), 'Ø_main', 'As,main = (πØ²/4)·(1000/s)', { v: d.diaMain, s: S.INP_0 }, 'mm', { v: d.spacingMain, s: S.INP_0 }, { v: 's_main', s: S.TEXT_C });
   const rDiaT = addStep(L('Support Top Bar Ø & Spacing', '支座面筋直徑與間距'), 'Ø_top', 'As,top = (πØ²/4)·(1000/s)', { v: d.diaTop, s: S.INP_0 }, 'mm', { v: d.spacingTop, s: S.INP_0 }, { v: 's_top', s: S.TEXT_C });
   const rDiaD = addStep(L('Distribution Bar Ø & Spacing', '橫向分佈筋直徑與間距'), 'Ø_dist', 'As,dist = (πØ²/4)·(1000/s)', { v: d.diaDist, s: S.INP_0 }, 'mm', { v: d.spacingDist, s: S.INP_0 }, { v: 's_dist', s: S.TEXT_C });
@@ -2111,7 +2133,7 @@ function buildStairWorkbook(d, res, lang, S) {
   const rW2 = addStep(L('Top Landing Load W₂ & Support R₂', '上平台荷載 W₂ 與支座反力 R₂'), 'R₂', '= (W₁·x₁ + W_f·x_f + W₂·x₂) / L_eff', { f: `(D${rW1}*(D${rL1}/2)+F${rW1}*(D${rL1}+D${rLfl}/2)+(F${rNF}*F${rL1})*(D${rL1}+D${rLfl}+F${rL1}/2))/F${rLfl}`, v: ld.R2_kN_m, s: S.NUM1_BOLD }, 'kN/m', { f: `F${rNF}*F${rL1}`, v: ld.nLand_kPa * d.Lland2_m, s: S.NUM2 }, { v: 'W₂', s: S.TEXT_C });
   const rR1 = addStep(L('Left Support R₁ & Max Shear V_max', '左支座反力 R₁ 與最大剪力'), 'R₁', 'R₁ = W_tot − R₂ ; V_max = MAX(R₁, R₂)', { f: `D${rW1}+F${rW1}+F${rW2}-D${rW2}`, v: ld.R1_kN_m, s: S.NUM1_BOLD }, 'kN/m', { f: `MAX(D${sb.nextRowNum()},D${rW2})`, v: ld.Vmax_kN_m, s: S.NUM1_BOLD }, { v: 'V_max', s: S.TEXT_C });
   const rX0 = addStep(L('Zero-Shear Coordinate x₀ & Free Moment M_ss', '零剪力點 x₀ 與簡支彎矩 M_ss'), 'M_ss', 'Exact 3-segment integration at x₀', { f: `IF(AND(D${rR1}<=D${rW1},F${rNF}>0.01),D${rR1}*(D${rR1}/F${rNF})-0.5*F${rNF}*(D${rR1}/F${rNF})^2,IF(AND(D${rR1}<=D${rW1}+F${rW1},D${rNF}>0.01),D${rR1}*(D${rL1}+(D${rR1}-D${rW1})/D${rNF})-D${rW1}*(D${rL1}+(D${rR1}-D${rW1})/D${rNF}-D${rL1}/2)-0.5*D${rNF}*((D${rR1}-D${rW1})/D${rNF})^2,IF(F${rNF}>0.01,D${rW2}*(D${rW2}/F${rNF})-0.5*F${rNF}*(D${rW2}/F${rNF})^2,0)))`, v: ld.Mss_kNm_m, s: S.NUM2_BOLD }, 'kNm/m', { f: `IF(AND(D${rR1}<=D${rW1},F${rNF}>0.01),D${rR1}/F${rNF},IF(AND(D${rR1}<=D${rW1}+F${rW1},D${rNF}>0.01),D${rL1}+(D${rR1}-D${rW1})/D${rNF},IF(F${rNF}>0.01,F${rLfl}-D${rW2}/F${rNF},F${rLfl}/2)))`, v: ld.x0_m, s: S.NUM2 }, { v: 'x₀ (m)', s: S.TEXT_C });
-  const rMspan = addStep(L('Design Span & Support Hogging Moments', '跨中與支座設計彎矩'), 'M_span', isCont ? 'Continuous: 0.80·M_ss (span & sup)' : 'Simple: 1.00·M_ss (span), 0 (sup)', { f: isCont ? `0.8*D${rX0}` : `D${rX0}`, v: ld.Mdes_kNm_m, s: S.NUM2_BOLD }, 'kNm/m', { f: isCont ? `0.8*D${rX0}` : `0*D${rX0}`, v: ld.Msup_kNm_m, s: S.NUM2 }, { v: 'M_sup', s: S.TEXT_C });
+  const rMspan = addStep(L('Design Span & Support Hogging Moments', '跨中與支座設計彎矩'), 'M_span', 'Continuous: 0.80·M_ss ; Simple: 1.00·M_ss, M_sup = 0', { f: `IF(D${rSup}="continuous",0.8*D${rX0},IF(D${rSup}="simple",D${rX0},NA()))`, v: ld.Mdes_kNm_m, s: S.NUM2_BOLD }, 'kNm/m', { f: `IF(D${rSup}="continuous",0.8*D${rX0},IF(D${rSup}="simple",0,NA()))`, v: ld.Msup_kNm_m, s: S.NUM2 }, { v: 'M_sup', s: S.TEXT_C });
 
   // 3. FLEXURE (MAIN, TOP, DIST)
   sb.addMergedBanner(`3. ${L('WAIST SLAB FLEXURE — MAIN, TOP & DISTRIBUTION STEEL', '腰板底筋、支座面筋與分佈筋')} — Cl. 6.1.2.4 & Cl. 6.6`, S.CHK_HDR, 7, 20);
@@ -2119,7 +2141,7 @@ function buildStairWorkbook(d, res, lang, S) {
   const rAsMin = addStep(L('Minimum Steel As,min (Table 9.1)', '最小配筋面積 (0.13%)'), 'As,min', '= 0.0013 × 1000 × hw', { f: `0.0013*1000*D${rHw}`, v: fl.AsMin, s: S.NUM0 }, 'mm²/m');
   const rAsMain = addStep(L('Midspan Main Steel Req vs Prov', '跨中底筋所需與實配'), 'As,main', 'K = M/(1000d²fcu) ; As = MAX(M/(fyd·z), As,min)', { f: `(D${rMspan}*1000000)/(F${rFy}*MIN(0.95*D${rD},D${rD}*(0.5+SQRT(MAX(0.001,0.25-MIN((D${rMspan}*1000000)/(1000*D${rD}^2*D${rFcu}),D${rKp})/(2*(D${rFcd}/D${rFcu})))))))`, v: fl.AsReq, s: S.NUM0 }, 'mm²/m', { f: `(PI()*D${rDiaM}^2/4)*(1000/F${rDiaM})`, v: fl.AsProvMain, s: S.NUM0_BOLD }, { v: 'Prov Main', s: S.TEXT_C });
   const rUrMain = addStep(L('Main Midspan Flexure UR', '跨中主筋應力比'), 'UR_main', '= MAX(As,req, As,min) / As,prov', { f: `IF((D${rMspan}*1000000)/(1000*D${rD}^2*D${rFcu})>D${rKp},MAX(1.05,((D${rMspan}*1000000)/(1000*D${rD}^2*D${rFcu}))/D${rKp}),MAX(D${rAsMain},D${rAsMin})/MAX(1,F${rAsMain}))`, v: fl.urMain, s: urStyle(S, fl.urMain) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.urMain <= 1 ? passWord : failWord, s: fl.urMain <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
-  const rAsTop = addStep(L('Support Top Steel Req vs Prov', '支座面筋所需與實配'), 'As,top', isCont ? 'MAX(M_sup/(fyd·z_top), As,min)' : 'MAX(0.5·As,main_req, As,min)', { f: isCont ? `MAX((F${rMspan}*1000000)/(F${rFy}*MIN(0.95*F${rD},F${rD}*(0.5+SQRT(MAX(0.001,0.25-MIN((F${rMspan}*1000000)/(1000*F${rD}^2*D${rFcu}),D${rKp})/(2*(D${rFcd}/D${rFcu}))))))),D${rAsMin})` : `MAX(0.5*D${rAsMain},D${rAsMin})`, v: fl.AsDesignTop, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rDiaT}^2/4)*(1000/F${rDiaT})`, v: fl.AsProvTop, s: S.NUM0 }, { v: 'Prov Top', s: S.TEXT_C });
+  const rAsTop = addStep(L('Support Top Steel Req vs Prov', '支座面筋所需與實配'), 'As,top', 'Continuous: M_sup/(fyd·z) ; Simple: 0.5·As,main', { f: `IF(D${rSup}="continuous",MAX((F${rMspan}*1000000)/(F${rFy}*MIN(0.95*F${rD},F${rD}*(0.5+SQRT(MAX(0.001,0.25-MIN((F${rMspan}*1000000)/(1000*F${rD}^2*D${rFcu}),D${rKp})/(2*(D${rFcd}/D${rFcu}))))))),D${rAsMin}),IF(D${rSup}="simple",MAX(0.5*D${rAsMain},D${rAsMin}),NA()))`, v: fl.AsDesignTop, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rDiaT}^2/4)*(1000/F${rDiaT})`, v: fl.AsProvTop, s: S.NUM0 }, { v: 'Prov Top', s: S.TEXT_C });
   const rUrTop = addStep(L('Support Top Steel UR', '支座面筋應力比'), 'UR_top', '= As,top_des / As,top_prov', { f: `D${rAsTop}/MAX(1,F${rAsTop})`, v: fl.urTop, s: urStyle(S, fl.urTop) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.urTop <= 1 ? passWord : failWord, s: fl.urTop <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
   const rUrDist = addStep(L('Distribution Steel UR (Table 9.1)', '橫向分佈筋應力比'), 'UR_dist', '= As,min / As,dist_prov', { f: `D${rAsMin}/MAX(1,(PI()*D${rDiaD}^2/4)*(1000/F${rDiaD}))`, v: fl.urDist, s: urStyle(S, fl.urDist) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.urDist <= 1 ? passWord : failWord, s: fl.urDist <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
 
@@ -2157,7 +2179,7 @@ function buildStairWorkbook(d, res, lang, S) {
       { f: `${sh1}!D${rFcu}`, v: d.fcu, s: S.NUM0 },
       { f: `${sh1}!D${rMspan}`, v: ld.Mdes_kNm_m, s: S.NUM2 },
       { f: `${sh1}!D${rAsMain}`, v: fl.AsReq, s: S.NUM0 },
-      { f: `${sh1}!D${rVst}`, v: sh.v, s: S.NUM3 },
+      { f: `${sh1}!D${rUrShear}`, v: sh.ur, s: S.NUM3 },
       { f: `${sh1}!D${rUrDefl}`, v: df.ur, s: S.NUM3 },
       { f: `${sh1}!D${rTotal}`, v: res.summary.maxUR, s: urStyle(S, res.summary.maxUR) },
       { f: `IF(J3<=1,"${passWord}","${failWord}")`, t: 'str', v: res.summary.pass ? passWord : failWord, s: res.summary.pass ? S.BADGE_PASS : S.BADGE_FAIL }
@@ -2296,50 +2318,6 @@ const ENGINE_INPUT_MAP = {
 
 const REBAR_DIA_KEYS = new Set(['barDia', 'linkDia', 'diaBot', 'diaTop', 'diaX', 'diaY', 'vertDia', 'horizDia', 'baseDia', 'diaMain', 'diaDist']);
 
-function buildDrawingXmlAndRels(anchors) {
-  const anchorXml = anchors.map((a, idx) => `
-  <xdr:oneCellAnchor>
-    <xdr:from>
-      <xdr:col>${a.col0}</xdr:col>
-      <xdr:colOff>${a.colOffEmu}</xdr:colOff>
-      <xdr:row>${a.row0}</xdr:row>
-      <xdr:rowOff>${a.rowOffEmu}</xdr:rowOff>
-    </xdr:from>
-    <xdr:ext cx="${a.cxEmu}" cy="${a.cyEmu}"/>
-    <xdr:pic>
-      <xdr:nvPicPr>
-        <xdr:cNvPr id="${idx + 2}" name="Diagram ${idx + 1}"/>
-        <xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>
-      </xdr:nvPicPr>
-      <xdr:blipFill>
-        <a:blip r:embed="rId${idx + 1}"/>
-        <a:stretch><a:fillRect/></a:stretch>
-      </xdr:blipFill>
-      <xdr:spPr>
-        <a:xfrm><a:off x="0" y="0"/><a:ext cx="${a.cxEmu}" cy="${a.cyEmu}"/></a:xfrm>
-        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
-      </xdr:spPr>
-    </xdr:pic>
-    <xdr:clientData/>
-  </xdr:oneCellAnchor>`).join('');
-
-  const drawingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchorXml}
-</xdr:wsDr>`;
-
-  const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${anchors.map((_, idx) => `<Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${idx + 1}.png"/>`).join('\n  ')}
-</Relationships>`;
-
-  const sheetRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
-</Relationships>`;
-
-  return { drawingXml, relsXml, sheetRelsXml };
-}
-
 function buildHeadlessFormalSpec(moduleName, d, res, lang, engMeta) {
   const isZh = lang === 'zh';
   const L = (en, zh) => (isZh ? zh : en);
@@ -2392,7 +2370,7 @@ function buildHeadlessFormalSpec(moduleName, d, res, lang, engMeta) {
   };
 }
 
-function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, engSheetName, engMeta, rawSpec) {
+function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, engSheetName, engMeta, rawSpec, diagramModel) {
   const styleReg = S._reg;
   const isZh = lang === 'zh';
   const L = (en, zh) => (isZh ? zh : en);
@@ -2491,8 +2469,13 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
 
   // Compact Summary Box (2 rows, exact mirror of PDF summary box + live O.K. in Remark)
   const overallPass = engMeta ? !!engMeta.overallPass : !!(spec.verdict && spec.verdict.pass);
+  const fcuIc = engMeta && engMeta.inputCells ? engMeta.inputCells.find(c => c.sym === 'f_cu' && c.col === 10) : null;
+  const fcuRef = fcuIc ? `${shEng}!J${fcuIc.r}` : null;
   const sumTop = new Array(13).fill(null);
-  sumTop[3] = { v: spec.verdict?.title || `${structureTitle} — ${modLabel}`, s: S.PDF_SUM_TOP };
+  const gradeTitle = `${structureTitle} — ${modLabel} (C${d.fcu})`;
+  sumTop[3] = fcuRef
+    ? { f: `F3&" — ${String(modLabel).replace(/"/g, '""')} (C"&TEXT(${fcuRef},"0")&")"`, t: 'str', v: gradeTitle, s: S.PDF_SUM_TOP }
+    : { v: spec.verdict?.title || gradeTitle, s: S.PDF_SUM_TOP };
   for (let c = 4; c <= 10; c++) sumTop[c] = { v: '', s: S.PDF_SUM_TOP };
   sumTop[11] = {
     f: `IF(${shEng}!J6<=1,"${passWord}","${failWord}")`,
@@ -2519,7 +2502,12 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
   addTrackedRow([], 6);
 
   // 2-Pair Light-Blue (#EAF4FC) Editable Input Parameter Table (exact 4-col PDF grid + live links into Sheet 2!)
-  const inputs = (spec.inputs || []).filter(it => it && it.label && it.value !== undefined && it.value !== '').slice(0, 24);
+  const inputs = (spec.inputs || []).filter(it => {
+    if (!it || !it.label || it.value === undefined || it.value === '') return false;
+    // Stored flange sizes are not inputs of a rectangular beam.
+    if (moduleName === 'beam' && d.beamType !== 'flanged' && (it.key === 'bf' || it.key === 'hf')) return false;
+    return true;
+  }).slice(0, 24);
   const keyMap = ENGINE_INPUT_MAP[moduleName] || {};
   const linkedEngineCells = new Set();
 
@@ -2549,13 +2537,19 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         return { f: 'F3', t: 'str', v: structureTitle, s: S.PDF_INP_VAL_TXT };
       }
       const mapPair = keyMap[k];
-      const numVal = (k && d[k] !== undefined && typeof d[k] === 'number' && Number.isFinite(d[k]))
+      const ic = (mapPair && engMeta && engMeta.sb)
+        ? engMeta.inputCells.find(c => c.sym === mapPair[0] && c.col === mapPair[1])
+        : null;
+      // Use the value the formula engine actually designs with. A rectangular beam
+      // stores a slab bf/hf on the form, but those are not design inputs.
+      const engineVal = (ic && typeof ic.val === 'number' && Number.isFinite(ic.val)) ? ic.val : NaN;
+      const rawVal = (k && d[k] !== undefined && typeof d[k] === 'number' && Number.isFinite(d[k]))
         ? d[k]
         : (it.rawValue !== undefined && it.rawValue !== '' && !isNaN(Number(it.rawValue)) ? Number(it.rawValue) : NaN);
+      const numVal = Number.isFinite(engineVal) ? engineVal : rawVal;
 
-      if (mapPair && Number.isFinite(numVal) && engMeta && engMeta.sb) {
-        const ic = engMeta.inputCells.find(c => c.sym === mapPair[0] && c.col === mapPair[1]);
-        const cellKey = ic ? `${ic.r}:${ic.col}` : '';
+      if (ic && Number.isFinite(numVal)) {
+        const cellKey = `${ic.r}:${ic.col}`;
         let valStyle = S.PDF_INP_VAL_0;
         if (k === 'fcu') valStyle = S.PDF_INP_VAL_C;
         else if (REBAR_DIA_KEYS.has(k)) valStyle = S.PDF_INP_VAL_T;
@@ -2575,7 +2569,10 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         }
         return { v: numVal, s: valStyle };
       }
-      return { v: String(it.value ?? ''), s: S.PDF_INP_VAL_TXT };
+      // Categorical choices (beam type, support, bracing, …) are fixed when the
+      // sheet is built. They are not blue inputs, because editing the word does
+      // not switch the exported formula branch.
+      return { v: String(it.value ?? ''), s: S.PDF_KV_VAL };
     };
 
     const pairRows = Math.ceil(inputs.length / 2);
@@ -2610,298 +2607,206 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
     addTrackedRow([], 7);
   }
 
-  // Embedded CAD & N-M Diagrams (exact mirror of PDF Section 1.0 diagram box!)
-  const diagrams = (spec.diagrams || []).filter(dg => dg && dg.pngBytes && dg.pngBytes.length > 100 && dg.widthPx > 0 && dg.heightPx > 0);
-  const drawingAnchors = [];
-  const mediaPngs = [];
+  // Engine inputs that the formal map did not list still become blue cells on this sheet,
+  // and the formula engine reads them. Calculated cells never stay as a second copy of the constant.
+  const orphanInputs = (engMeta && engMeta.inputCells ? engMeta.inputCells : []).filter(ic => !linkedEngineCells.has(`${ic.r}:${ic.col}`));
+  if (orphanInputs.length) {
+    const styleFor = (ic) => {
+      if (!ic) return S.PDF_INP_EMPTY;
+      if (typeof ic.val === 'string') return S.INP_TXT;
+      if (ic.style === S.INP_1) return S.PDF_INP_VAL_1;
+      if (ic.style === S.INP_2 || ic.style === S.INP_3 || ic.style === S.INP_4) return S.PDF_INP_VAL_2;
+      if (typeof ic.val === 'number' && !Number.isInteger(ic.val)) return S.PDF_INP_VAL_2;
+      return S.PDF_INP_VAL_0;
+    };
+    const lblOf = (ic) => (ic ? ((ic.col === 12 && ic.auxLbl) ? ic.auxLbl : ic.param) : '');
+    for (let i = 0; i < orphanInputs.length; i += 2) {
+      const icL = orphanInputs[i];
+      const icR = orphanInputs[i + 1] || null;
+      const rCur = sb.nextRowNum();
+      const linkOne = (ic, col1) => {
+        if (!ic) return { v: '', s: S.PDF_INP_EMPTY };
+        const s1Coord = `${colLetter(col1)}${rCur}`;
+        const engRow = engMeta.sb.rows[ic.r - 1];
+        if (engRow && engRow.cells[ic.col - 1]) {
+          if (typeof ic.val === 'string') {
+            engRow.cells[ic.col - 1] = { f: `${shCalc}!${s1Coord}`, t: 'str', v: ic.val, s: S.TEXT };
+            if (ic.list && ic.list.length) {
+              sb.dataValidations.push({
+                sqref: s1Coord,
+                formula1: `"${ic.list.join(',')}"`,
+                errorTitle: ic.listErrorTitle || 'Input',
+                error: ic.listError || 'Choose a listed value.',
+                prompt: ic.list.join(' / ')
+              });
+            }
+          } else {
+            const origS = engRow.cells[ic.col - 1].s;
+            const linkedS = origS === S.INP_0 ? S.NUM0 : origS === S.INP_1 ? S.NUM1 : origS === S.INP_2 ? S.NUM2 : origS === S.INP_3 ? S.NUM3 : S.NUM4;
+            engRow.cells[ic.col - 1] = { f: `${shCalc}!${s1Coord}`, v: ic.val, s: linkedS };
+          }
+          linkedEngineCells.add(`${ic.r}:${ic.col}`);
+        }
+        return { v: ic.val, s: styleFor(ic) };
+      };
+      const rowC = new Array(13).fill(null);
+      rowC[3] = { v: lblOf(icL), s: S.PDF_INP_LBL };
+      rowC[4] = { v: '', s: S.PDF_INP_LBL };
+      const vL = linkOne(icL, 6);
+      rowC[5] = vL;
+      rowC[6] = { v: '', s: vL.s };
+      rowC[7] = { v: lblOf(icR), s: S.PDF_INP_LBL };
+      rowC[8] = { v: '', s: S.PDF_INP_LBL };
+      const vR = linkOne(icR, 10);
+      rowC[9] = vR;
+      rowC[10] = { v: '', s: vR.s };
+      const rh = Math.max(16.5, estWrapH(lblOf(icL), 27, 11.5, 5), estWrapH(lblOf(icR), 27, 11.5, 5));
+      const r = addTrackedRow(rowC, rh);
+      sb.merge(4, r, 5, r);
+      sb.merge(6, r, 7, r);
+      sb.merge(8, r, 9, r);
+      sb.merge(10, r, 11, r);
+    }
+    addTrackedRow([], 7);
+  }
 
-  if (diagrams.length > 0) {
-    const EMU_PT = 12700;
-    const calcBoxW_pt = 604; // exact visual width of D:K in points at 105 chars + borders
-    if (diagrams.length === 1) {
-      const dg = diagrams[0];
-      const nImgRows = 12;
-      const imgRowH = 16;
-      const boxH_pt = nImgRows * imgRowH;
-      ensurePageSpace(boxH_pt + 26);
-      const rImgStart = sb.nextRowNum();
+  // ==================== LIVE DIAGRAMS (EXCEL CHARTS BOUND TO FORMULA CELLS) ====================
+  const liveCharts = (diagramModel && diagramModel.charts) || [];
+  if (liveCharts.length > 0) {
+    const placeGroup = (group) => {
+      const nImgRows = 16;
+      const imgRowH = 15;
+      ensurePageSpace(nImgRows * imgRowH + 46);
+      // Worksheet title. LibreOffice does not refresh a title stored inside the chart,
+      // so the words the reader sees are this formula cell.
+      const titleRow = new Array(13).fill(null);
+      const capStyle = S.PDF_FIG_CAP;
+      if (group.length === 1) {
+        titleRow[3] = { f: group[0].titleRef, t: 'str', v: group[0].titleCached || group[0].name, s: capStyle };
+        for (let c = 4; c <= 10; c++) titleRow[c] = { v: '', s: capStyle };
+      } else {
+        titleRow[3] = { f: group[0].titleRef, t: 'str', v: group[0].titleCached || group[0].name, s: capStyle };
+        for (let c = 4; c <= 6; c++) titleRow[c] = { v: '', s: capStyle };
+        titleRow[7] = { f: group[1].titleRef, t: 'str', v: group[1].titleCached || group[1].name, s: capStyle };
+        for (let c = 8; c <= 10; c++) titleRow[c] = { v: '', s: capStyle };
+      }
+      const rTitle = addTrackedRow(titleRow, 18);
+      if (group.length === 1) sb.merge(4, rTitle, 11, rTitle);
+      else { sb.merge(4, rTitle, 7, rTitle); sb.merge(8, rTitle, 11, rTitle); }
+      const r0 = sb.nextRowNum();
       for (let k = 0; k < nImgRows; k++) {
         const rc = new Array(13).fill(null);
         for (let c = 3; c <= 10; c++) rc[c] = { v: '', s: S.PDF_FIG_BOX };
         addTrackedRow(rc, imgRowH);
       }
-      sb.merge(4, rImgStart, 11, rImgStart + nImgRows - 1);
-
-      const capC = new Array(13).fill(null);
-      capC[3] = { v: `Figure 1: ${dg.title || 'Section Detail'}${dg.caption ? ` (${dg.caption})` : ''}`, s: S.PDF_FIG_CAP };
-      for (let c = 4; c <= 10; c++) capC[c] = { v: '', s: S.PDF_FIG_CAP };
-      const rCap = addTrackedRow(capC, 17);
-      sb.merge(4, rCap, 11, rCap);
-
-      const sc = Math.min((calcBoxW_pt - 24) / dg.widthPx, (boxH_pt - 12) / dg.heightPx);
-      const dw = dg.widthPx * sc;
-      const dh = dg.heightPx * sc;
-      drawingAnchors.push({
-        col0: 3, // Col D (0-indexed)
-        colOffEmu: Math.max(0, Math.round(((calcBoxW_pt - dw) / 2) * EMU_PT)),
-        row0: rImgStart - 1,
-        rowOffEmu: Math.max(0, Math.round(((boxH_pt - dh) / 2) * EMU_PT)),
-        cxEmu: Math.round(dw * EMU_PT),
-        cyEmu: Math.round(dh * EMU_PT)
-      });
-      mediaPngs.push(dg.pngBytes);
-      addTrackedRow([], 7);
-    } else {
-      for (let idx = 0; idx < diagrams.length; idx += 2) {
-        const d1 = diagrams[idx];
-        const d2 = diagrams[idx + 1] || null;
-        const nImgRows = 11;
-        const imgRowH = 16;
-        const boxH_pt = nImgRows * imgRowH;
-        const slotW_pt = d2 ? calcBoxW_pt / 2 : calcBoxW_pt;
-        ensurePageSpace(boxH_pt + 26);
-        const rImgStart = sb.nextRowNum();
-        for (let k = 0; k < nImgRows; k++) {
-          const rc = new Array(13).fill(null);
-          for (let c = 3; c <= 10; c++) rc[c] = { v: '', s: S.PDF_FIG_BOX };
-          addTrackedRow(rc, imgRowH);
-        }
-        if (d2) {
-          sb.merge(4, rImgStart, 7, rImgStart + nImgRows - 1);
-          sb.merge(8, rImgStart, 11, rImgStart + nImgRows - 1);
-        } else {
-          sb.merge(4, rImgStart, 11, rImgStart + nImgRows - 1);
-        }
-
-        const capC = new Array(13).fill(null);
-        capC[3] = { v: `Fig. ${idx + 1}: ${d1.title || 'Diagram'}`, s: S.PDF_FIG_CAP };
-        for (let c = 4; c <= (d2 ? 6 : 10); c++) capC[c] = { v: '', s: S.PDF_FIG_CAP };
-        if (d2) {
-          capC[7] = { v: `Fig. ${idx + 2}: ${d2.title || 'Diagram'}`, s: S.PDF_FIG_CAP };
-          for (let c = 8; c <= 10; c++) capC[c] = { v: '', s: S.PDF_FIG_CAP };
-        }
-        const rCap = addTrackedRow(capC, 17);
-        if (d2) {
-          sb.merge(4, rCap, 7, rCap);
-          sb.merge(8, rCap, 11, rCap);
-        } else {
-          sb.merge(4, rCap, 11, rCap);
-        }
-
-        const sc1 = Math.min((slotW_pt - 16) / d1.widthPx, (boxH_pt - 10) / d1.heightPx);
-        const w1 = d1.widthPx * sc1, h1 = d1.heightPx * sc1;
-        drawingAnchors.push({
-          col0: 3,
-          colOffEmu: Math.max(0, Math.round(((slotW_pt - w1) / 2) * EMU_PT)),
-          row0: rImgStart - 1,
-          rowOffEmu: Math.max(0, Math.round(((boxH_pt - h1) / 2) * EMU_PT)),
-          cxEmu: Math.round(w1 * EMU_PT),
-          cyEmu: Math.round(h1 * EMU_PT)
-        });
-        mediaPngs.push(d1.pngBytes);
-
-        if (d2) {
-          const sc2 = Math.min((slotW_pt - 16) / d2.widthPx, (boxH_pt - 10) / d2.heightPx);
-          const w2 = d2.widthPx * sc2, h2 = d2.heightPx * sc2;
-          drawingAnchors.push({
-            col0: 7, // Col H (0-indexed)
-            colOffEmu: Math.max(0, Math.round(((slotW_pt - w2) / 2) * EMU_PT)),
-            row0: rImgStart - 1,
-            rowOffEmu: Math.max(0, Math.round(((boxH_pt - h2) / 2) * EMU_PT)),
-            cxEmu: Math.round(w2 * EMU_PT),
-            cyEmu: Math.round(h2 * EMU_PT)
-          });
-          mediaPngs.push(d2.pngBytes);
-        }
-        addTrackedRow([], 7);
+      if (group.length === 1) {
+        sb.merge(4, r0, 11, r0 + nImgRows - 1);
+        group[0].anchor = { col0: 3, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows };
+      } else {
+        sb.merge(4, r0, 7, r0 + nImgRows - 1);
+        sb.merge(8, r0, 11, r0 + nImgRows - 1);
+        group[0].anchor = { col0: 3, row0: r0 - 1, col1: 7, row1: r0 - 1 + nImgRows };
+        group[1].anchor = { col0: 7, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows };
       }
+      addTrackedRow([], 6);
+    };
+    if (liveCharts.length <= 2) placeGroup(liveCharts);
+    else {
+      placeGroup(liveCharts.slice(0, 2));
+      for (let i = 2; i < liveCharts.length; i++) placeGroup([liveCharts[i]]);
     }
   }
 
-  // ==================== 2.0 STEP-BY-STEP STRUCTURAL CALCULATIONS ====================
-  const cards = spec.cards || [];
-  const usedSummaryIdx = new Set();
-  const matchSummaryRow = (card) => {
-    const sRows = engMeta?.summaryRows || [];
-    if (!sRows.length || card.badgeType === 'info') return null;
-    if (Number.isFinite(card.ur)) {
-      let bestIdx = -1, bestDiff = 0.03;
-      sRows.forEach((sr, idx) => {
-        if (usedSummaryIdx.has(idx) || sr.isNa) return;
-        const diff = Math.abs((sr.val || 0) - card.ur);
-        if (diff < bestDiff) { bestDiff = diff; bestIdx = idx; }
-      });
-      if (bestIdx >= 0) { usedSummaryIdx.add(bestIdx); return sRows[bestIdx]; }
-    }
-    // Keyword / detailing fallback for pass/fail cards without explicit UR
-    const tLow = String(card.title || '').toLowerCase();
-    for (let idx = 0; idx < sRows.length; idx++) {
-      if (usedSummaryIdx.has(idx)) continue;
-      const nLow = String(sRows[idx].name || '').toLowerCase();
-      if ((tLow.includes('detail') || tLow.includes('spac') || tLow.includes('thermal')) && (nLow.includes('detail') || nLow.includes('spac') || nLow.includes('thermal') || nLow.includes('構造'))) {
-        usedSummaryIdx.add(idx);
-        return sRows[idx];
-      }
-    }
-    for (let idx = 0; idx < sRows.length; idx++) {
-      if (!usedSummaryIdx.has(idx) && !sRows[idx].isNa) { usedSummaryIdx.add(idx); return sRows[idx]; }
-    }
-    return null;
-  };
-
-  if (cards.length > 0) {
-    ensurePageSpace(65);
+  // ==================== 2.0 LIVE STEP-BY-STEP CALCULATIONS (EVERY RESULT IS A FORMULA) ====================
+  if (engMeta && engMeta.sb) {
+    ensurePageSpace(70);
     const s2Hdr = new Array(13).fill(null);
     s2Hdr[1] = { v: '2.0', s: S.YC_ITEM };
-    s2Hdr[3] = { v: L('STEP-BY-STEP STRUCTURAL CALCULATIONS', '結構設計詳細驗算步驟'), s: S.YC_SEC_TITLE };
+    s2Hdr[3] = { v: L('STEP-BY-STEP CALCULATIONS — LIVE EXCEL FORMULAS', '結構設計詳細驗算步驟 — Excel 實時公式'), s: S.YC_SEC_TITLE };
     for (let c = 4; c <= 10; c++) s2Hdr[c] = { v: '', s: S.YC_SEC_TITLE };
-    s2Hdr[11] = { v: 'CoP 2013', s: S.PDF_REM_TXT };
+    s2Hdr[11] = { v: L('Linked to formula engine', '聯動公式頁'), s: S.PDF_REM_TXT };
     s2Hdr[12] = { v: '', s: S.PDF_REM_TXT };
     const r20 = addTrackedRow(s2Hdr, 21);
     sb.merge(4, r20, 11, r20);
     sb.merge(12, r20, 13, r20);
 
-    cards.forEach((card, cIdx) => {
-      const subItem = `2.${cIdx + 1}`;
-      const rows = card.rows || [];
-      const fSteps = card.formulaSteps || [];
-      const cleanTitle = String(card.title || `Check ${cIdx + 1}`).replace(/^\d+\.\s*/, '');
-      const matchedSum = matchSummaryRow(card);
+    const note = new Array(13).fill(null);
+    note[3] = { v: L('Blue cells above are the only typed inputs. Every value, check and O.K. / NOT O.K. below is an Excel formula.', '上方淺藍格為唯一輸入。以下每一個數值、檢核及合格／不足均為 Excel 公式。'), s: S.NOTE };
+    for (let c = 4; c <= 10; c++) note[c] = { v: '', s: S.NOTE };
+    const rNote = addTrackedRow(note, 18);
+    sb.merge(4, rNote, 11, rNote);
 
-      // Build queue of Remark-column items (Clause, optional live UR, optional live O.K. box)
-      const remQueue = [];
-      if (card.clause) remQueue.push({ kind: 'clause', text: card.clause });
-      if (Number.isFinite(card.ur) || (matchedSum && Number.isFinite(card.ur))) {
-        const uVal = Number.isFinite(card.ur) ? card.ur : matchedSum.val;
-        const uStyle = uVal > 1.0 ? S.PDF_REM_UR_FAIL : (uVal > 0.85 ? S.PDF_REM_UR_WARN : S.PDF_REM_UR_PASS);
-        remQueue.push(matchedSum
-          ? { kind: 'ur', f: `"UR = "&FIXED(${shEng}!J${matchedSum.r},3,TRUE)`, v: `UR = ${uVal.toFixed(3)}`, s: uStyle }
-          : { kind: 'ur', v: `UR = ${uVal.toFixed(3)}`, s: uStyle });
-      }
-      if (card.badgeType === 'pass' || card.badgeType === 'fail' || card.badgeType === 'warn') {
-        const bStyle = card.badgeType === 'fail' ? S.PDF_REM_FAIL : (card.badgeType === 'warn' ? S.PDF_REM_WARN : S.PDF_REM_OK);
-        const bLbl = card.badgeType === 'fail' ? failWord : (card.badgeType === 'warn' ? 'CHECK' : passWord);
-        remQueue.push(matchedSum
-          ? { kind: 'badge', f: `IF(${shEng}!J${matchedSum.r}<=1,"${passWord}","${failWord}")`, v: bLbl, s: bStyle }
-          : { kind: 'badge', v: bLbl, s: bStyle });
-      }
+    const mirrorIdx = [1, 3, 5, 6, 9, 10, 11, 12];
+    for (const erow of engMeta.sb.rows) {
+      if (erow.r < 6) continue;
+      const cells = erow.cells || [];
+      const meaningful = mirrorIdx.some((i) => {
+        const c = cells[i];
+        if (!c) return false;
+        if (c.f !== undefined) return true;
+        if (typeof c.v === 'number' && Number.isFinite(c.v)) return true;
+        return typeof c.v === 'string' && c.v.trim() !== '';
+      });
+      if (!meaningful) continue;
 
-      // Ensure enough vertical room for heading + at least 3 rows so Clause + UR + O.K. never split across a page break
-      ensurePageSpace(remQueue.length >= 3 ? 110 : 75);
+      const dCell = cells[3];
+      const gCell = cells[6];
+      const jCell = cells[9];
+      const gEmpty = !(gCell && (gCell.f !== undefined || typeof gCell.v === 'number' || (typeof gCell.v === 'string' && gCell.v.trim() !== '')));
+      const jEmpty = !(jCell && (jCell.f !== undefined || typeof jCell.v === 'number' || (typeof jCell.v === 'string' && jCell.v.trim() !== '')));
+      const isBanner = !!(dCell && dCell.f === undefined && typeof dCell.v === 'string' && dCell.v.trim() && gEmpty && jEmpty);
 
-      // Collect rows belonging to this check so Remark cells align neatly right next to the check!
-      const checkRowIndices = [];
-      const titleH = Math.max(19, estWrapH(cleanTitle, 78, 12.5, 5));
-      const tRow = new Array(13).fill(null);
-      tRow[1] = { v: subItem, s: S.YC_ITEM };
-      tRow[3] = { v: cleanTitle, s: S.PDF_CHK_TITLE };
-      for (let c = 4; c <= 10; c++) tRow[c] = { v: '', s: S.PDF_CHK_TITLE };
-      const rSub = addTrackedRow(tRow, titleH);
-      sb.merge(4, rSub, 11, rSub);
-      checkRowIndices.push(rSub);
+      const linkCell = (idx) => {
+        const src = cells[idx];
+        if (!src) return null;
+        const blank = src.f === undefined && (src.v === '' || src.v === null || src.v === undefined);
+        if (blank) return null;
+        const addr = `${shEng}!${colLetter(idx + 1)}${erow.r}`;
+        if (src.t === 'str' || typeof src.v === 'string') return { f: addr, t: 'str', v: src.v ?? '', s: S.TEXT };
+        return { f: addr, v: Number.isFinite(src.v) ? src.v : 0, s: S.NUM2 };
+      };
 
-      // Summary key-value rows
-      for (const kv of rows) {
-        const lbl = String(kv[0] || '');
-        const val = String(kv[1] || '');
-        const rh = Math.max(17, estWrapH(lbl, 44, 12, 5), estWrapH(val, 42, 12, 5));
-        ensurePageSpace(rh);
-        const rc = new Array(13).fill(null);
-        rc[3] = { v: lbl, s: S.PDF_KV_LBL };
-        for (let c = 4; c <= 6; c++) rc[c] = { v: '', s: S.PDF_KV_LBL };
-        rc[7] = { v: val, s: S.PDF_KV_VAL };
-        for (let c = 8; c <= 10; c++) rc[c] = { v: '', s: S.PDF_KV_VAL };
+      const pTxt = dCell && typeof dCell.v === 'string' ? dCell.v : '';
+      const gTxt = gCell && typeof gCell.v === 'string' ? gCell.v : '';
+      const rh = isBanner
+        ? Math.max(20, estWrapH(pTxt, 78, 12, 5))
+        : Math.max(18, estWrapH(pTxt, 28, 12, 4), estWrapH(gTxt, 34, 11, 4));
+      ensurePageSpace(rh + 2);
+      const rc = new Array(13).fill(null);
+      if (isBanner) {
+        const item = linkCell(1);
+        if (item) rc[1] = { ...item, s: S.YC_ITEM };
+        const title = linkCell(3);
+        rc[3] = title ? { ...title, s: S.YC_SUB_TITLE } : { v: '', s: S.YC_SUB_TITLE };
+        for (let c = 4; c <= 10; c++) rc[c] = { v: '', s: S.YC_SUB_TITLE };
         const r = addTrackedRow(rc, rh);
-        sb.merge(4, r, 7, r);
-        sb.merge(8, r, 11, r);
-        checkRowIndices.push(r);
-      }
-
-      // Indented Formula Step Boxes (thick navy left bar + #F9FAFB fill)
-      for (const fs of fSteps) {
-        const parts = [];
-        if (fs.label) parts.push({ txt: fs.label, s: S.PDF_FBOX_TOP, cpl: 86 });
-        if (fs.eq) parts.push({ txt: fs.eq, s: S.PDF_FBOX_MID, cpl: 82 });
-        if (fs.sub) parts.push({ txt: fs.sub, s: S.PDF_FBOX_BOT, cpl: 82 });
-        if (!parts.length) continue;
-        const heights = parts.map(p => Math.max(14, estWrapH(p.txt, p.cpl, 11.5, 3)));
-        const boxTotalH = heights.reduce((a, b) => a + b, 0) + 4;
-        ensurePageSpace(boxTotalH);
-        parts.forEach((p, pIdx) => {
-          const st = parts.length === 1 ? S.PDF_FBOX_ONE : (pIdx === 0 ? S.PDF_FBOX_TOP : (pIdx === parts.length - 1 ? S.PDF_FBOX_BOT : S.PDF_FBOX_MID));
-          const rc = new Array(13).fill(null);
-          rc[3] = { v: p.txt, s: st };
-          for (let c = 4; c <= 10; c++) rc[c] = { v: '', s: st };
-          const r = addTrackedRow(rc, heights[pIdx]);
-          sb.merge(4, r, 11, r);
-          checkRowIndices.push(r);
-        });
-        addTrackedRow([], 3);
-      }
-
-      // Optional Note Box
-      if (card.note) {
-        const nh = Math.max(17, estWrapH(card.note, 86, 11.5, 5));
-        ensurePageSpace(nh + 4);
-        const nSt = (card.badgeType === 'fail' || card.badgeType === 'warn') ? S.PDF_NOTE_WARN : S.PDF_NOTE;
-        const rc = new Array(13).fill(null);
-        rc[3] = { v: card.note, s: nSt };
-        for (let c = 4; c <= 10; c++) rc[c] = { v: '', s: nSt };
-        const r = addTrackedRow(rc, nh);
         sb.merge(4, r, 11, r);
-        checkRowIndices.push(r);
+      } else {
+        const item = linkCell(1);
+        if (item) rc[1] = { ...item, s: S.YC_ITEM };
+        const dL = linkCell(3);
+        rc[3] = dL ? { ...dL, s: S.TEXT } : { v: '', s: S.TEXT };
+        rc[4] = { v: '', s: S.TEXT };
+        const symL = linkCell(5);
+        rc[5] = symL ? { ...symL, s: S.SYM } : { v: '', s: S.SYM };
+        const gL = linkCell(6);
+        rc[6] = gL ? { ...gL, s: S.FORMULA_DESC } : { v: '', s: S.FORMULA_DESC };
+        rc[7] = { v: '', s: S.FORMULA_DESC };
+        rc[8] = { v: '', s: S.FORMULA_DESC };
+        rc[9] = linkCell(9) || { v: '', s: S.TEXT };
+        const kL = linkCell(10);
+        rc[10] = kL ? { ...kL, s: S.TEXT_L_UNIT } : { v: '', s: S.TEXT_L_UNIT };
+        rc[11] = linkCell(11) || { v: '', s: S.TEXT_C };
+        const mL = linkCell(12);
+        rc[12] = mL ? { ...mL, s: mL.t === 'str' ? S.TEXT_C : S.NUM3 } : { v: '', s: S.TEXT_C };
+        const r = addTrackedRow(rc, Math.min(rh, 48));
+        sb.merge(4, r, 5, r);
+        sb.merge(7, r, 9, r);
       }
-
-      // Place Remark items (Clause, UR, O.K.) cleanly on the top rows of this check (same page as rSub!)
-      const firstPageRows = checkRowIndices.filter(rn => rn >= curPageTop || rn < (sb.rowBreaks[sb.rowBreaks.length - 1] || 999999));
-      // Better: always keep remQueue anchored starting at rSub (and consecutive rows right after rSub on the same page!)
-      const lastBreakBeforeSub = sb.rowBreaks.find(b => b >= rSub) || 999999;
-      const availRemRows = checkRowIndices.filter(rn => rn >= rSub && rn <= lastBreakBeforeSub);
-      let remCursor = 0;
-      for (const rem of remQueue) {
-        if (remCursor >= availRemRows.length) break;
-        const rTarget = availRemRows[remCursor];
-        const rowObj = sb.rows[rTarget - 1];
-        if (!rowObj) break;
-        if (rem.kind === 'clause') {
-          const cH = estWrapH(rem.text, 22, 10.5, 4);
-          // If clause needs more height than rTarget and next row exists, let rTarget grow smoothly if needed
-          if (cH > rowObj.height && remQueue.length === 1) {
-            const delta = Math.min(26, cH - rowObj.height);
-            rowObj.height += delta;
-            if (rTarget >= curPageTop) curPagePt += delta;
-          } else if (cH > rowObj.height + 8 && availRemRows.length > remCursor + 2) {
-            // Merge 2 rows vertically for long clause text!
-            const rEnd = availRemRows[remCursor + 1];
-            const rowObj2 = sb.rows[rEnd - 1];
-            rowObj.cells[11] = { v: rem.text, s: S.PDF_REM_TXT };
-            rowObj.cells[12] = { v: '', s: S.PDF_REM_TXT };
-            rowObj2.cells[11] = { v: '', s: S.PDF_REM_TXT };
-            rowObj2.cells[12] = { v: '', s: S.PDF_REM_TXT };
-            sb.merge(12, rTarget, 13, rEnd);
-            remCursor += 2;
-            continue;
-          }
-          rowObj.cells[11] = { v: rem.text, s: S.PDF_REM_TXT };
-          rowObj.cells[12] = { v: '', s: S.PDF_REM_TXT };
-          sb.merge(12, rTarget, 13, rTarget);
-          remCursor++;
-        } else if (rem.kind === 'ur') {
-          rowObj.cells[11] = rem.f ? { f: rem.f, t: 'str', v: rem.v, s: rem.s } : { v: rem.v, s: rem.s };
-          rowObj.cells[12] = { v: '', s: rem.s };
-          sb.merge(12, rTarget, 13, rTarget);
-          remCursor++;
-        } else if (rem.kind === 'badge') {
-          rowObj.cells[11] = rem.f ? { f: rem.f, t: 'str', v: rem.v, s: rem.s } : { v: rem.v, s: rem.s };
-          rowObj.cells[12] = { v: '', s: rem.s };
-          sb.merge(12, rTarget, 13, rTarget);
-          remCursor++;
-        }
-      }
-
-      addTrackedRow([], 7);
-    });
+    }
+    addTrackedRow([], 8);
   }
+
 
   // ==================== 3.0 CONCLUSION & SIGN-OFF ====================
   ensurePageSpace(95);
@@ -2962,9 +2867,8 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
     }
   });
 
-  if (drawingAnchors.length > 0) sb.drawingRelId = 'rId1';
-  const drawingPack = drawingAnchors.length > 0 ? buildDrawingXmlAndRels(drawingAnchors) : null;
-  return { sb, drawingPack, mediaPngs, pageCount: totalPages };
+  if (liveCharts.length > 0 && liveCharts.every(ch => ch.anchor)) sb.drawingRelId = 'rId1';
+  return { sb, charts: liveCharts, pageCount: totalPages };
 }
 
 // ==================== WORKBOOK PACKAGING (3-SHEET YC STYLE: PDF-MIRROR + LIVE ENGINE + SCHEDULE/N-M) ====================
@@ -2986,10 +2890,21 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en', f
   const calcSheetName = lang === 'zh' ? '正式計算書' : 'Calc Sheet';
   const engSheetName = built.sheetNames[0];
   const sheet3Name = built.sheetNames[1];
-  const sheetNames = [calcSheetName, engSheetName, sheet3Name];
+  const diagName = diagramSheetName(lang);
+  const sheetNames = [calcSheetName, engSheetName, sheet3Name, diagName];
+  const qName = (name) => `'${String(name).replace(/'/g, "''")}'`;
+  const diagramModel = buildModuleDiagram(moduleName, {
+    sb: engMeta.sb,
+    shEng: qName(engSheetName),
+    shNm: qName(sheet3Name),
+    nmRanges: built.nmRanges || [],
+    lang,
+    S,
+    sheetName: diagName
+  });
 
-  // Build Sheet 1 (PDF-Mirror Formal Sheet) & patch live input links into Sheet 2 (Formula Engine)
-  const formal = buildFormalPdfMirrorSheet(moduleName, inputs, result, lang, S, calcSheetName, engSheetName, engMeta, formalSpec);
+  // Sheet 1 keeps the blue inputs. Its results are formulas into the engine, and its diagrams are charts.
+  const formal = buildFormalPdfMirrorSheet(moduleName, inputs, result, lang, S, calcSheetName, engSheetName, engMeta, formalSpec, diagramModel);
 
   // Serialize Sheet 1 (active selected tab!) and Sheet 2 (Formula Engine) AFTER patching links
   const sheet1Xml = formal.sb.toXml('portrait', true);
@@ -3009,17 +2924,26 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en', f
   const pa1 = extractPrintArea(sheet1Xml, sheetNames[0], 'B');
   const pa2 = extractPrintArea(sheet2Xml, sheetNames[1], 'B');
   const pa3 = extractPrintArea(sheet3Xml, sheetNames[2], isWideSheet3 ? 'A' : 'B');
-  const hasDrawings = !!(formal.drawingPack && formal.mediaPngs.length > 0);
+  const diagSb = new SheetBuilder([26, 12, 16, 16, 56, 72]);
+  for (const row of diagramModel.rows) diagSb.addRow(row && row.length ? row : [], 18);
+  const sheet4Xml = diagSb.toXml('landscape', false);
+  const pa4 = extractPrintArea(sheet4Xml, sheetNames[3], 'A');
+  const charts = formal.charts || [];
+  const hasCharts = charts.length > 0 && charts.every(ch => ch.anchor);
+  const drawingPack = hasCharts ? buildChartDrawing(charts) : null;
+  const chartOverrides = charts.map((_, idx) => `  <Override PartName="/xl/charts/chart${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('\n');
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>${hasDrawings ? '\n  <Default Extension="png" ContentType="image/png"/>' : ''}
+  <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hasDrawings ? '\n  <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}
+  <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hasCharts ? '\n  <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}
+  ${chartOverrides}
 </Types>`;
 
   const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -3033,14 +2957,16 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en', f
     <sheet name="${xmlEsc(sheetNames[0])}" sheetId="1" r:id="rId1"/>
     <sheet name="${xmlEsc(sheetNames[1])}" sheetId="2" r:id="rId2"/>
     <sheet name="${xmlEsc(sheetNames[2])}" sheetId="3" r:id="rId3"/>
+    <sheet name="${xmlEsc(sheetNames[3])}" sheetId="4" r:id="rId5"/>
   </sheets>
   <definedNames>
     <definedName name="_xlnm.Print_Area" localSheetId="0">${xmlEsc(pa1)}</definedName>
     <definedName name="_xlnm.Print_Area" localSheetId="1">${xmlEsc(pa2)}</definedName>
     <definedName name="_xlnm.Print_Area" localSheetId="2">${xmlEsc(pa3)}</definedName>
+    <definedName name="_xlnm.Print_Area" localSheetId="3">${xmlEsc(pa4)}</definedName>
     <definedName name="_xlnm.Print_Titles" localSheetId="1">${xmlEsc(`'${sheetNames[1].replace(/'/g, "''")}'!$2:$4`)}</definedName>
   </definedNames>
-  <calcPr calcId="191029" fullCalcOnLoad="1"/>
+  <calcPr calcMode="auto" calcId="191029" fullCalcOnLoad="1" forceFullCalc="1"/>
 </workbook>`;
 
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -3049,6 +2975,7 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en', f
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
   <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>
 </Relationships>`;
 
   const entries = [
@@ -3059,15 +2986,16 @@ export function buildConcreteCalcXlsx(moduleName, inputs, result, lang = 'en', f
     { name: 'xl/styles.xml', data: utf8Encode(stylesXml) },
     { name: 'xl/worksheets/sheet1.xml', data: utf8Encode(sheet1Xml) },
     { name: 'xl/worksheets/sheet2.xml', data: utf8Encode(sheet2Xml) },
-    { name: 'xl/worksheets/sheet3.xml', data: utf8Encode(sheet3Xml) }
+    { name: 'xl/worksheets/sheet3.xml', data: utf8Encode(sheet3Xml) },
+    { name: 'xl/worksheets/sheet4.xml', data: utf8Encode(sheet4Xml) }
   ];
 
-  if (hasDrawings) {
-    entries.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: utf8Encode(formal.drawingPack.sheetRelsXml) });
-    entries.push({ name: 'xl/drawings/drawing1.xml', data: utf8Encode(formal.drawingPack.drawingXml) });
-    entries.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: utf8Encode(formal.drawingPack.relsXml) });
-    formal.mediaPngs.forEach((pngBytes, idx) => {
-      entries.push({ name: `xl/media/image${idx + 1}.png`, data: pngBytes });
+  if (hasCharts && drawingPack) {
+    entries.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: utf8Encode(drawingPack.sheetRelsXml) });
+    entries.push({ name: 'xl/drawings/drawing1.xml', data: utf8Encode(drawingPack.drawingXml) });
+    entries.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: utf8Encode(drawingPack.relsXml) });
+    charts.forEach((chart, idx) => {
+      entries.push({ name: `xl/charts/chart${idx + 1}.xml`, data: utf8Encode(buildChartXml(chart, 1000 + idx * 10)) });
     });
   }
 
