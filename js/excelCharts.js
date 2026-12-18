@@ -204,9 +204,15 @@ function titleFormula(parts) {
 function buildBeam(b, api, L) {
   const bw = api.J('b_w');
   const h = api.J('h');
-  const bf = api.J('b_f');
-  const hf = api.J('h_f');
-  const ov = div(max2(sub(bf, bw), num(0)), num(2));
+  // b_eff lives in the auxiliary column of the b_f row. For a rectangular beam that
+  // formula is the web width, so a stored slab width must not grow flanges.
+  const bEff = api.L('b_f');
+  const hfIn = api.J('h_f');
+  const hf = {
+    f: `IF(${bEff.f}<=${bw.f}+1,0,${hfIn.f})`,
+    v: bEff.v <= bw.v + 1 ? 0 : hfIn.v
+  };
+  const ov = div(max2(sub(bEff, bw), num(0)), num(2));
   const x0 = neg(ov);
   const x1 = add(bw, ov);
   const yKnee = sub(h, hf);
@@ -650,12 +656,8 @@ export function buildChartXml(chart, axBase) {
   const legend = chart.legend === false ? '' : '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <c:chart>
-    <c:title>
-      <c:tx><c:strRef><c:f>${xmlEsc(chart.titleRef)}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xmlEsc(chart.titleCached || chart.name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>
-      <c:overlay val="0"/>
-    </c:title>
-    <c:autoTitleDeleted val="0"/>
+    <c:chart>
+    <c:autoTitleDeleted val="1"/>
     <c:plotArea>
       <c:layout/>
       <c:scatterChart>

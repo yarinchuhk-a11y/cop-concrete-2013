@@ -809,7 +809,7 @@ function createSheetContext(lang, S, moduleTitleEn, moduleTitleZh, refText) {
     const r = sb.addRow(rowCells, autoH);
     sb.merge(4, r, 5, r); // D:E Parameter
     sb.merge(7, r, 9, r); // G:I Formula / Basis
-    const inpStyles = [S.INP_0, S.INP_1, S.INP_2, S.INP_3, S.INP_4];
+    const inpStyles = [S.INP_0, S.INP_1, S.INP_2, S.INP_3, S.INP_4, S.INP_TXT];
     if (valCell && inpStyles.includes(valCell.s)) {
       engMeta.inputCells.push({ r, col: 10, sym, param, val: valCell.v, style: valCell.s });
     }
@@ -1234,11 +1234,13 @@ function buildBeamWorkbook(d, res, lang, S) {
   const rFyv = addStep(L('Link Yield Strength', '箍筋屈服強度'), 'f_yv', 'f_yvd = 0.87 × f_yv', { v: d.fyv, s: S.INP_0 }, 'N/mm²', { f: `0.87*D${sb.nextRowNum()}`, v: 0.87 * d.fyv, s: S.NUM1 }, { v: 'f_yvd (MPa)', s: S.TEXT_C });
   const rCov = addStep(L('Nominal Cover', '混凝土保護層'), 'c', 'Nominal cover to links', { v: d.cover, s: S.INP_0 }, 'mm');
   const rBw = addStep(L('Beam Web Width', '梁腹板寬度'), 'b_w', 'Web breadth', { v: d.bw, s: S.INP_0 }, 'mm');
-  const rBf = addStep(L('Effective Flange Width', '有效翼緣寬度'), 'b_f', isFlanged ? 'Flanged T/L-beam effective width' : 'Same as bw (Rectangular)', { v: isFlanged ? d.bf : d.bw, s: S.INP_0 }, 'mm', { f: isFlanged ? `MAX(D${rBw},D${sb.nextRowNum()})` : `D${rBw}`, v: g.bf, s: S.NUM0 }, { v: 'b_eff', s: S.TEXT_C });
-  const rHf = addStep(L('Flange Thickness', '翼緣厚度'), 'h_f', isFlanged ? 'Slab/flange depth' : '0 (Rectangular)', { v: isFlanged ? d.hf : 0, s: S.INP_0 }, 'mm');
+  const rBf = addStep(L('Effective Flange Width', '有效翼緣寬度'), 'b_f', isFlanged ? 'Flanged T/L-beam effective width' : 'Same as bw (Rectangular)', isFlanged ? { v: d.bf, s: S.INP_0 } : { f: `D${rBw}`, v: d.bw, s: S.NUM0 }, 'mm', { f: isFlanged ? `MAX(D${rBw},D${sb.nextRowNum()})` : `D${rBw}`, v: g.bf, s: S.NUM0 }, { v: 'b_eff', s: S.TEXT_C });
+  const rHf = addStep(L('Flange Thickness', '翼緣厚度'), 'h_f', isFlanged ? 'Slab/flange depth' : '0 (Rectangular)', isFlanged ? { v: d.hf, s: S.INP_0 } : { f: `0*D${rBw}`, v: 0, s: S.NUM0 }, 'mm');
   const rH = addStep(L('Overall Beam Depth', '梁截面總高'), 'h', 'Overall depth', { v: d.h, s: S.INP_0 }, 'mm');
   const rSpan = addStep(L('Effective Span', '有效跨度'), 'L', 'L_mm = L × 1000', { v: d.span_m, s: S.INP_2 }, 'm', { f: `D${sb.nextRowNum()}*1000`, v: d.span_m * 1000, s: S.NUM0 }, { v: 'L_mm', s: S.TEXT_C });
-  const rBaseLd = addStep(L('Basic Span/Depth Ratio (Rect)', '基本跨高比 (表 7.3)'), 'L/d_0', `Support: ${d.support} (20 simple / 26 cont / 7 cant)`, { v: d.support === 'cantilever' ? 7 : d.support === 'simple' ? 20 : 26, s: S.INP_1 }, '—');
+  const supportWord = d.support === 'cantilever' ? 'cantilever' : d.support === 'simple' ? 'simple' : 'continuous';
+  const rSup = addStep(L('Support condition', '支座條件'), 'sup', 'continuous / simple / cantilever — drives L/d₀', { v: supportWord, s: S.INP_TXT }, '—');
+  const rBaseLd = addStep(L('Basic Span/Depth Ratio (Rect)', '基本跨高比 (表 7.3)'), 'L/d_0', '7 cantilever / 20 simple / 26 continuous', { f: `IF(D${rSup}="cantilever",7,IF(D${rSup}="simple",20,26))`, v: d.support === 'cantilever' ? 7 : d.support === 'simple' ? 20 : 26, s: S.NUM1 }, '—');
   const rM = addStep(L('Design Bending Moment (ULS)', '設計彎矩 (ULS)'), 'M', 'M_Nmm = |M| × 10⁶', { v: d.M_kNm, s: S.INP_1 }, 'kNm', { f: `ABS(D${sb.nextRowNum()})*1000000`, v: Math.abs(d.M_kNm) * 1e6, s: S.NUM0 }, { v: 'N·mm', s: S.TEXT_C });
   const rV = addStep(L('Design Shear Force (ULS)', '設計剪力 (ULS)'), 'V', 'V_N = |V| × 10³', { v: d.V_kN, s: S.INP_1 }, 'kN', { f: `ABS(D${sb.nextRowNum()})*1000`, v: Math.abs(d.V_kN) * 1e3, s: S.NUM0 }, { v: 'N', s: S.TEXT_C });
   const rT = addStep(L('Design Torsion Moment (ULS)', '設計扭矩 (ULS)'), 'T', 'T_Nmm = |T| × 10⁶ (Cl. 6.3)', { v: d.T_kNm || 0, s: S.INP_2 }, 'kNm', { f: `ABS(D${sb.nextRowNum()})*1000000`, v: Math.abs(d.T_kNm || 0) * 1e6, s: S.NUM0 }, { v: 'N·mm', s: S.TEXT_C });
@@ -2089,7 +2091,8 @@ function buildStairWorkbook(d, res, lang, S) {
   const rNT = addStep(L('Number of Treads (Goings)', '踏步級數 (寬度數)'), 'n_T', 'Risers = n_T + 1', { v: d.nTreads, s: S.INP_0 }, 'nos', { f: `D${sb.nextRowNum()}+1`, v: g.nRisers, s: S.NUM0 }, { v: 'n_Risers', s: S.TEXT_C });
   const rL1 = addStep(L('Bottom & Top Landing Spans', '上下休息平台跨度'), 'L₁', 'Horizontal landing spans', { v: d.Lland1_m, s: S.INP_2 }, 'm', { v: d.Lland2_m, s: S.INP_2 }, { v: 'L₂ (Input)', s: S.TEXT_C });
   const rFin = addStep(L('Finishes gk & Imposed Load qk', '飾面恒載與活載標準值'), 'g_fin', 'HK escape 4.0 / domestic 3.0 kPa', { v: d.finishes_kPa, s: S.INP_2 }, 'kPa', { v: d.qk_kPa, s: S.INP_2 }, { v: 'q_k (Input)', s: S.TEXT_C });
-  const rBasic = addStep(L('Basic L/d Ratio (Table 7.3)', '基本跨高比 (表 7.3)'), 'Basic', isCont ? 'Continuous (26)' : 'Simply Supported (20)', { v: isCont ? 26 : 20, s: S.INP_0 }, '—');
+  const rSup = addStep(L('Support condition', '支座條件'), 'sup', 'simple or continuous — drives L/d and the 0.80 span factor', { v: isCont ? 'continuous' : 'simple', s: S.INP_TXT }, '—');
+  const rBasic = addStep(L('Basic L/d Ratio (Table 7.3)', '基本跨高比 (表 7.3)'), 'Basic', '26 continuous / 20 simple', { f: `IF(D${rSup}="continuous",26,20)`, v: isCont ? 26 : 20, s: S.NUM0 }, '—');
   const rDiaM = addStep(L('Main Midspan Bar Ø & Spacing', '跨中底筋直徑與間距'), 'Ø_main', 'As,main = (πØ²/4)·(1000/s)', { v: d.diaMain, s: S.INP_0 }, 'mm', { v: d.spacingMain, s: S.INP_0 }, { v: 's_main', s: S.TEXT_C });
   const rDiaT = addStep(L('Support Top Bar Ø & Spacing', '支座面筋直徑與間距'), 'Ø_top', 'As,top = (πØ²/4)·(1000/s)', { v: d.diaTop, s: S.INP_0 }, 'mm', { v: d.spacingTop, s: S.INP_0 }, { v: 's_top', s: S.TEXT_C });
   const rDiaD = addStep(L('Distribution Bar Ø & Spacing', '橫向分佈筋直徑與間距'), 'Ø_dist', 'As,dist = (πØ²/4)·(1000/s)', { v: d.diaDist, s: S.INP_0 }, 'mm', { v: d.spacingDist, s: S.INP_0 }, { v: 's_dist', s: S.TEXT_C });
@@ -2112,7 +2115,7 @@ function buildStairWorkbook(d, res, lang, S) {
   const rW2 = addStep(L('Top Landing Load W₂ & Support R₂', '上平台荷載 W₂ 與支座反力 R₂'), 'R₂', '= (W₁·x₁ + W_f·x_f + W₂·x₂) / L_eff', { f: `(D${rW1}*(D${rL1}/2)+F${rW1}*(D${rL1}+D${rLfl}/2)+(F${rNF}*F${rL1})*(D${rL1}+D${rLfl}+F${rL1}/2))/F${rLfl}`, v: ld.R2_kN_m, s: S.NUM1_BOLD }, 'kN/m', { f: `F${rNF}*F${rL1}`, v: ld.nLand_kPa * d.Lland2_m, s: S.NUM2 }, { v: 'W₂', s: S.TEXT_C });
   const rR1 = addStep(L('Left Support R₁ & Max Shear V_max', '左支座反力 R₁ 與最大剪力'), 'R₁', 'R₁ = W_tot − R₂ ; V_max = MAX(R₁, R₂)', { f: `D${rW1}+F${rW1}+F${rW2}-D${rW2}`, v: ld.R1_kN_m, s: S.NUM1_BOLD }, 'kN/m', { f: `MAX(D${sb.nextRowNum()},D${rW2})`, v: ld.Vmax_kN_m, s: S.NUM1_BOLD }, { v: 'V_max', s: S.TEXT_C });
   const rX0 = addStep(L('Zero-Shear Coordinate x₀ & Free Moment M_ss', '零剪力點 x₀ 與簡支彎矩 M_ss'), 'M_ss', 'Exact 3-segment integration at x₀', { f: `IF(AND(D${rR1}<=D${rW1},F${rNF}>0.01),D${rR1}*(D${rR1}/F${rNF})-0.5*F${rNF}*(D${rR1}/F${rNF})^2,IF(AND(D${rR1}<=D${rW1}+F${rW1},D${rNF}>0.01),D${rR1}*(D${rL1}+(D${rR1}-D${rW1})/D${rNF})-D${rW1}*(D${rL1}+(D${rR1}-D${rW1})/D${rNF}-D${rL1}/2)-0.5*D${rNF}*((D${rR1}-D${rW1})/D${rNF})^2,IF(F${rNF}>0.01,D${rW2}*(D${rW2}/F${rNF})-0.5*F${rNF}*(D${rW2}/F${rNF})^2,0)))`, v: ld.Mss_kNm_m, s: S.NUM2_BOLD }, 'kNm/m', { f: `IF(AND(D${rR1}<=D${rW1},F${rNF}>0.01),D${rR1}/F${rNF},IF(AND(D${rR1}<=D${rW1}+F${rW1},D${rNF}>0.01),D${rL1}+(D${rR1}-D${rW1})/D${rNF},IF(F${rNF}>0.01,F${rLfl}-D${rW2}/F${rNF},F${rLfl}/2)))`, v: ld.x0_m, s: S.NUM2 }, { v: 'x₀ (m)', s: S.TEXT_C });
-  const rMspan = addStep(L('Design Span & Support Hogging Moments', '跨中與支座設計彎矩'), 'M_span', isCont ? 'Continuous: 0.80·M_ss (span & sup)' : 'Simple: 1.00·M_ss (span), 0 (sup)', { f: isCont ? `0.8*D${rX0}` : `D${rX0}`, v: ld.Mdes_kNm_m, s: S.NUM2_BOLD }, 'kNm/m', { f: isCont ? `0.8*D${rX0}` : `0*D${rX0}`, v: ld.Msup_kNm_m, s: S.NUM2 }, { v: 'M_sup', s: S.TEXT_C });
+  const rMspan = addStep(L('Design Span & Support Hogging Moments', '跨中與支座設計彎矩'), 'M_span', 'Continuous: 0.80·M_ss ; Simple: 1.00·M_ss, M_sup = 0', { f: `IF(D${rSup}="continuous",0.8*D${rX0},D${rX0})`, v: ld.Mdes_kNm_m, s: S.NUM2_BOLD }, 'kNm/m', { f: `IF(D${rSup}="continuous",0.8*D${rX0},0)`, v: ld.Msup_kNm_m, s: S.NUM2 }, { v: 'M_sup', s: S.TEXT_C });
 
   // 3. FLEXURE (MAIN, TOP, DIST)
   sb.addMergedBanner(`3. ${L('WAIST SLAB FLEXURE — MAIN, TOP & DISTRIBUTION STEEL', '腰板底筋、支座面筋與分佈筋')} — Cl. 6.1.2.4 & Cl. 6.6`, S.CHK_HDR, 7, 20);
@@ -2120,7 +2123,7 @@ function buildStairWorkbook(d, res, lang, S) {
   const rAsMin = addStep(L('Minimum Steel As,min (Table 9.1)', '最小配筋面積 (0.13%)'), 'As,min', '= 0.0013 × 1000 × hw', { f: `0.0013*1000*D${rHw}`, v: fl.AsMin, s: S.NUM0 }, 'mm²/m');
   const rAsMain = addStep(L('Midspan Main Steel Req vs Prov', '跨中底筋所需與實配'), 'As,main', 'K = M/(1000d²fcu) ; As = MAX(M/(fyd·z), As,min)', { f: `(D${rMspan}*1000000)/(F${rFy}*MIN(0.95*D${rD},D${rD}*(0.5+SQRT(MAX(0.001,0.25-MIN((D${rMspan}*1000000)/(1000*D${rD}^2*D${rFcu}),D${rKp})/(2*(D${rFcd}/D${rFcu})))))))`, v: fl.AsReq, s: S.NUM0 }, 'mm²/m', { f: `(PI()*D${rDiaM}^2/4)*(1000/F${rDiaM})`, v: fl.AsProvMain, s: S.NUM0_BOLD }, { v: 'Prov Main', s: S.TEXT_C });
   const rUrMain = addStep(L('Main Midspan Flexure UR', '跨中主筋應力比'), 'UR_main', '= MAX(As,req, As,min) / As,prov', { f: `IF((D${rMspan}*1000000)/(1000*D${rD}^2*D${rFcu})>D${rKp},MAX(1.05,((D${rMspan}*1000000)/(1000*D${rD}^2*D${rFcu}))/D${rKp}),MAX(D${rAsMain},D${rAsMin})/MAX(1,F${rAsMain}))`, v: fl.urMain, s: urStyle(S, fl.urMain) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.urMain <= 1 ? passWord : failWord, s: fl.urMain <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
-  const rAsTop = addStep(L('Support Top Steel Req vs Prov', '支座面筋所需與實配'), 'As,top', isCont ? 'MAX(M_sup/(fyd·z_top), As,min)' : 'MAX(0.5·As,main_req, As,min)', { f: isCont ? `MAX((F${rMspan}*1000000)/(F${rFy}*MIN(0.95*F${rD},F${rD}*(0.5+SQRT(MAX(0.001,0.25-MIN((F${rMspan}*1000000)/(1000*F${rD}^2*D${rFcu}),D${rKp})/(2*(D${rFcd}/D${rFcu}))))))),D${rAsMin})` : `MAX(0.5*D${rAsMain},D${rAsMin})`, v: fl.AsDesignTop, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rDiaT}^2/4)*(1000/F${rDiaT})`, v: fl.AsProvTop, s: S.NUM0 }, { v: 'Prov Top', s: S.TEXT_C });
+  const rAsTop = addStep(L('Support Top Steel Req vs Prov', '支座面筋所需與實配'), 'As,top', 'Continuous: M_sup/(fyd·z) ; Simple: 0.5·As,main', { f: `IF(D${rSup}="continuous",MAX((F${rMspan}*1000000)/(F${rFy}*MIN(0.95*F${rD},F${rD}*(0.5+SQRT(MAX(0.001,0.25-MIN((F${rMspan}*1000000)/(1000*F${rD}^2*D${rFcu}),D${rKp})/(2*(D${rFcd}/D${rFcu}))))))),D${rAsMin}),MAX(0.5*D${rAsMain},D${rAsMin}))`, v: fl.AsDesignTop, s: S.NUM0_BOLD }, 'mm²/m', { f: `(PI()*D${rDiaT}^2/4)*(1000/F${rDiaT})`, v: fl.AsProvTop, s: S.NUM0 }, { v: 'Prov Top', s: S.TEXT_C });
   const rUrTop = addStep(L('Support Top Steel UR', '支座面筋應力比'), 'UR_top', '= As,top_des / As,top_prov', { f: `D${rAsTop}/MAX(1,F${rAsTop})`, v: fl.urTop, s: urStyle(S, fl.urTop) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.urTop <= 1 ? passWord : failWord, s: fl.urTop <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
   const rUrDist = addStep(L('Distribution Steel UR (Table 9.1)', '橫向分佈筋應力比'), 'UR_dist', '= As,min / As,dist_prov', { f: `D${rAsMin}/MAX(1,(PI()*D${rDiaD}^2/4)*(1000/F${rDiaD}))`, v: fl.urDist, s: urStyle(S, fl.urDist) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: fl.urDist <= 1 ? passWord : failWord, s: fl.urDist <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
 
@@ -2448,8 +2451,13 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
 
   // Compact Summary Box (2 rows, exact mirror of PDF summary box + live O.K. in Remark)
   const overallPass = engMeta ? !!engMeta.overallPass : !!(spec.verdict && spec.verdict.pass);
+  const fcuIc = engMeta && engMeta.inputCells ? engMeta.inputCells.find(c => c.sym === 'f_cu' && c.col === 10) : null;
+  const fcuRef = fcuIc ? `${shEng}!J${fcuIc.r}` : null;
   const sumTop = new Array(13).fill(null);
-  sumTop[3] = { v: spec.verdict?.title || `${structureTitle} — ${modLabel}`, s: S.PDF_SUM_TOP };
+  const gradeTitle = `${structureTitle} — ${modLabel} (C${d.fcu})`;
+  sumTop[3] = fcuRef
+    ? { f: `F3&" — ${String(modLabel).replace(/"/g, '""')} (C"&TEXT(${fcuRef},"0")&")"`, t: 'str', v: gradeTitle, s: S.PDF_SUM_TOP }
+    : { v: spec.verdict?.title || gradeTitle, s: S.PDF_SUM_TOP };
   for (let c = 4; c <= 10; c++) sumTop[c] = { v: '', s: S.PDF_SUM_TOP };
   sumTop[11] = {
     f: `IF(${shEng}!J6<=1,"${passWord}","${failWord}")`,
@@ -2476,7 +2484,12 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
   addTrackedRow([], 6);
 
   // 2-Pair Light-Blue (#EAF4FC) Editable Input Parameter Table (exact 4-col PDF grid + live links into Sheet 2!)
-  const inputs = (spec.inputs || []).filter(it => it && it.label && it.value !== undefined && it.value !== '').slice(0, 24);
+  const inputs = (spec.inputs || []).filter(it => {
+    if (!it || !it.label || it.value === undefined || it.value === '') return false;
+    // Stored flange sizes are not inputs of a rectangular beam.
+    if (moduleName === 'beam' && d.beamType !== 'flanged' && (it.key === 'bf' || it.key === 'hf')) return false;
+    return true;
+  }).slice(0, 24);
   const keyMap = ENGINE_INPUT_MAP[moduleName] || {};
   const linkedEngineCells = new Set();
 
@@ -2506,13 +2519,19 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         return { f: 'F3', t: 'str', v: structureTitle, s: S.PDF_INP_VAL_TXT };
       }
       const mapPair = keyMap[k];
-      const numVal = (k && d[k] !== undefined && typeof d[k] === 'number' && Number.isFinite(d[k]))
+      const ic = (mapPair && engMeta && engMeta.sb)
+        ? engMeta.inputCells.find(c => c.sym === mapPair[0] && c.col === mapPair[1])
+        : null;
+      // Use the value the formula engine actually designs with. A rectangular beam
+      // stores a slab bf/hf on the form, but those are not design inputs.
+      const engineVal = (ic && typeof ic.val === 'number' && Number.isFinite(ic.val)) ? ic.val : NaN;
+      const rawVal = (k && d[k] !== undefined && typeof d[k] === 'number' && Number.isFinite(d[k]))
         ? d[k]
         : (it.rawValue !== undefined && it.rawValue !== '' && !isNaN(Number(it.rawValue)) ? Number(it.rawValue) : NaN);
+      const numVal = Number.isFinite(engineVal) ? engineVal : rawVal;
 
-      if (mapPair && Number.isFinite(numVal) && engMeta && engMeta.sb) {
-        const ic = engMeta.inputCells.find(c => c.sym === mapPair[0] && c.col === mapPair[1]);
-        const cellKey = ic ? `${ic.r}:${ic.col}` : '';
+      if (ic && Number.isFinite(numVal)) {
+        const cellKey = `${ic.r}:${ic.col}`;
         let valStyle = S.PDF_INP_VAL_0;
         if (k === 'fcu') valStyle = S.PDF_INP_VAL_C;
         else if (REBAR_DIA_KEYS.has(k)) valStyle = S.PDF_INP_VAL_T;
@@ -2532,7 +2551,10 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         }
         return { v: numVal, s: valStyle };
       }
-      return { v: String(it.value ?? ''), s: S.PDF_INP_VAL_TXT };
+      // Categorical choices (beam type, support, bracing, …) are fixed when the
+      // sheet is built. They are not blue inputs, because editing the word does
+      // not switch the exported formula branch.
+      return { v: String(it.value ?? ''), s: S.PDF_KV_VAL };
     };
 
     const pairRows = Math.ceil(inputs.length / 2);
@@ -2573,6 +2595,7 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
   if (orphanInputs.length) {
     const styleFor = (ic) => {
       if (!ic) return S.PDF_INP_EMPTY;
+      if (typeof ic.val === 'string') return S.INP_TXT;
       if (ic.style === S.INP_1) return S.PDF_INP_VAL_1;
       if (ic.style === S.INP_2 || ic.style === S.INP_3 || ic.style === S.INP_4) return S.PDF_INP_VAL_2;
       if (typeof ic.val === 'number' && !Number.isInteger(ic.val)) return S.PDF_INP_VAL_2;
@@ -2588,9 +2611,13 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         const s1Coord = `${colLetter(col1)}${rCur}`;
         const engRow = engMeta.sb.rows[ic.r - 1];
         if (engRow && engRow.cells[ic.col - 1]) {
-          const origS = engRow.cells[ic.col - 1].s;
-          const linkedS = origS === S.INP_0 ? S.NUM0 : origS === S.INP_1 ? S.NUM1 : origS === S.INP_2 ? S.NUM2 : origS === S.INP_3 ? S.NUM3 : S.NUM4;
-          engRow.cells[ic.col - 1] = { f: `${shCalc}!${s1Coord}`, v: ic.val, s: linkedS };
+          if (typeof ic.val === 'string') {
+            engRow.cells[ic.col - 1] = { f: `${shCalc}!${s1Coord}`, t: 'str', v: ic.val, s: S.TEXT };
+          } else {
+            const origS = engRow.cells[ic.col - 1].s;
+            const linkedS = origS === S.INP_0 ? S.NUM0 : origS === S.INP_1 ? S.NUM1 : origS === S.INP_2 ? S.NUM2 : origS === S.INP_3 ? S.NUM3 : S.NUM4;
+            engRow.cells[ic.col - 1] = { f: `${shCalc}!${s1Coord}`, v: ic.val, s: linkedS };
+          }
           linkedEngineCells.add(`${ic.r}:${ic.col}`);
         }
         return { v: ic.val, s: styleFor(ic) };
@@ -2622,7 +2649,23 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
     const placeGroup = (group) => {
       const nImgRows = 16;
       const imgRowH = 15;
-      ensurePageSpace(nImgRows * imgRowH + 28);
+      ensurePageSpace(nImgRows * imgRowH + 46);
+      // Worksheet title. LibreOffice does not refresh a title stored inside the chart,
+      // so the words the reader sees are this formula cell.
+      const titleRow = new Array(13).fill(null);
+      const capStyle = S.PDF_FIG_CAP;
+      if (group.length === 1) {
+        titleRow[3] = { f: group[0].titleRef, t: 'str', v: group[0].titleCached || group[0].name, s: capStyle };
+        for (let c = 4; c <= 10; c++) titleRow[c] = { v: '', s: capStyle };
+      } else {
+        titleRow[3] = { f: group[0].titleRef, t: 'str', v: group[0].titleCached || group[0].name, s: capStyle };
+        for (let c = 4; c <= 6; c++) titleRow[c] = { v: '', s: capStyle };
+        titleRow[7] = { f: group[1].titleRef, t: 'str', v: group[1].titleCached || group[1].name, s: capStyle };
+        for (let c = 8; c <= 10; c++) titleRow[c] = { v: '', s: capStyle };
+      }
+      const rTitle = addTrackedRow(titleRow, 18);
+      if (group.length === 1) sb.merge(4, rTitle, 11, rTitle);
+      else { sb.merge(4, rTitle, 7, rTitle); sb.merge(8, rTitle, 11, rTitle); }
       const r0 = sb.nextRowNum();
       for (let k = 0; k < nImgRows; k++) {
         const rc = new Array(13).fill(null);
@@ -2638,12 +2681,6 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         group[0].anchor = { col0: 3, row0: r0 - 1, col1: 7, row1: r0 - 1 + nImgRows };
         group[1].anchor = { col0: 7, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows };
       }
-      const cap = new Array(13).fill(null);
-      const capText = group.map((ch, idx) => ch.name || `Fig. ${idx + 1}`).join('    |    ');
-      cap[3] = { v: capText, s: S.PDF_FIG_CAP };
-      for (let c = 4; c <= 10; c++) cap[c] = { v: '', s: S.PDF_FIG_CAP };
-      const rCap = addTrackedRow(cap, 18);
-      sb.merge(4, rCap, 11, rCap);
       addTrackedRow([], 6);
     };
     if (liveCharts.length <= 2) placeGroup(liveCharts);
