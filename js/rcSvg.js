@@ -285,11 +285,14 @@ export function renderNMChartSVG(envelope, designN, designM, axisLabel, pass) {
   const polyCoords = envPts.map(p => `${sx(p.M).toFixed(1)},${sy(p.N).toFixed(1)}`).join(' ');
   const fillCoords = `${sx(0).toFixed(1)},${sy(envPts[0].N).toFixed(1)} ${polyCoords} ${sx(0).toFixed(1)},${sy(envPts[envPts.length - 1].N).toFixed(1)}`;
 
-  // Short column axial cap horizontal dashed line
+  // Short column axial cap horizontal dashed line with non-overlapping label pill
   const yCap = sy(envelope.Ncap_kN);
+  const capTxt = `Ncap=${Math.round(envelope.Ncap_kN)} kN`;
+  const capPillW = Math.max(76, capTxt.length * 5.6 + 10);
   const capLine = `
-    <line x1="${padL}" y1="${yCap}" x2="${padL + plotW * 0.55}" y2="${yCap}" stroke="#D97706" stroke-dasharray="4,3" stroke-width="1.2"/>
-    <text x="${padL + 6}" y="${yCap - 4}" font-size="9" font-weight="600" fill="#B45309" font-family="ui-monospace, monospace">Ncap=${Math.round(envelope.Ncap_kN)} kN</text>
+    <line x1="${padL}" y1="${yCap}" x2="${padL + plotW}" y2="${yCap}" stroke="#D97706" stroke-dasharray="4,3" stroke-width="1.2"/>
+    <rect x="${padL + plotW - capPillW - 4}" y="${yCap - 14}" width="${capPillW}" height="12.5" rx="3" fill="#FFFFFF" fill-opacity="0.92" stroke="#FCD34D" stroke-width="0.7"/>
+    <text x="${padL + plotW - 4 - capPillW / 2}" y="${yCap - 4.8}" text-anchor="middle" font-size="8.6" font-weight="600" fill="#B45309" font-family="ui-monospace, monospace">${capTxt}</text>
   `;
 
   // Design load operating point
@@ -320,9 +323,9 @@ export function renderNMChartSVG(envelope, designN, designM, axisLabel, pass) {
 
 // ==================== 6. PUNCHING SHEAR PLAN CAD ====================
 export function renderPunchingSVG(inputs, res) {
-  const W = 340, H = 265;
+  const W = 340, H = 282;
   const g = res.geometry;
-  const cxSvg = W / 2, cySvg = H / 2 - 4;
+  const cxSvg = W / 2, cySvg = H / 2 - 12;
   const d15 = 1.5 * g.d;
   const maxSpan = Math.max(g.cx, g.cy) + 2 * d15 + (res.perimeter1.needsLinks ? 2.5 * g.d : 0.8 * g.d);
   const scale = Math.min(220 / Math.max(200, maxSpan), 190 / Math.max(200, maxSpan));
@@ -334,15 +337,15 @@ export function renderPunchingSVG(inputs, res) {
   const pH = ch + 2 * off15;
 
   // Slab edge clipping visuals for edge/corner columns
-  let slabBg = `<rect x="24" y="18" width="${W - 48}" height="${H - 52}" fill="#F8FAFC" stroke="#CBD5E1" stroke-dasharray="4,3"/>`;
+  let slabBg = `<rect x="24" y="18" width="${W - 48}" height="${H - 64}" fill="#F8FAFC" stroke="#CBD5E1" stroke-dasharray="4,3"/>`;
   let colX = cxSvg - cw / 2, colY = cySvg - ch / 2;
   if (g.colLocation === 'edge') {
-    colY = 58;
-    slabBg = `<rect x="24" y="${colY}" width="${W - 48}" height="${H - colY - 34}" fill="#F8FAFC" stroke="#0F172A" stroke-width="1.6"/>`;
+    colY = 50;
+    slabBg = `<rect x="24" y="${colY}" width="${W - 48}" height="${H - colY - 46}" fill="#F8FAFC" stroke="#0F172A" stroke-width="1.6"/>`;
   } else if (g.colLocation === 'corner') {
     colX = 68;
-    colY = 58;
-    slabBg = `<rect x="${colX}" y="${colY}" width="${W - colX - 24}" height="${H - colY - 34}" fill="#F8FAFC" stroke="#0F172A" stroke-width="1.6"/>`;
+    colY = 50;
+    slabBg = `<rect x="${colX}" y="${colY}" width="${W - colX - 24}" height="${H - colY - 46}" fill="#F8FAFC" stroke="#0F172A" stroke-width="1.6"/>`;
   }
 
   const colCx = colX + cw / 2;
@@ -388,8 +391,8 @@ export function renderPunchingSVG(inputs, res) {
     : `<rect x="${colX.toFixed(1)}" y="${colY.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" fill="#CBD5E1" stroke="#DC2626" stroke-width="2"/>`;
 
   const labels = `
-    <text x="${W / 2}" y="${H - 18}" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="#1E3A8A">u1 (1.5d) = ${g.u1} mm · v1 = ${res.perimeter1.v1} MPa</text>
-    <text x="${W / 2}" y="${H - 4}" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#B91C1C">Column Face u0 = ${g.u0} mm · v0 = ${res.face.v0} MPa</text>
+    <text x="${W / 2}" y="${H - 24}" text-anchor="middle" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="#1E3A8A">u1 (1.5d) = ${g.u1} mm · v1 = ${res.perimeter1.v1} MPa</text>
+    <text x="${W / 2}" y="${H - 9}" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#B91C1C">Column Face u0 = ${g.u0} mm · v0 = ${res.face.v0} MPa</text>
   `;
 
   return `<svg viewBox="0 0 ${W} ${H}" class="cad-svg">${DIM_DEFS}<rect width="${W}" height="${H}" fill="url(#draftGrid)" rx="6"/>${slabBg}${perim1Svg}${linkRingsSvg}${colSvg}${labels}</svg>`;

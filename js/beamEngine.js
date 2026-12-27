@@ -37,15 +37,20 @@ export function checkBeamCoP2013(inputs) {
     linkSpacing = 175
   } = inputs;
 
-  const bEff = beamType === 'flanged' ? Math.max(bw, bf) : bw;
-  const d = h - cover - linkDia - diaBot / 2;
-  const dPrime = cover + linkDia + diaTop / 2;
+  const isHogging = M_kNm < 0;
+  const effTensN = isHogging ? nTop : nBot;
+  const effTensDia = isHogging ? diaTop : diaBot;
+  const effCompN = isHogging ? nBot : nTop;
+  const effCompDia = isHogging ? diaBot : diaTop;
+  const bEff = (!isHogging && beamType === 'flanged') ? Math.max(bw, bf) : bw;
+  const d = h - cover - linkDia - effTensDia / 2;
+  const dPrime = cover + linkDia + effCompDia / 2;
   const fyd = 0.87 * fy;
   const fyvd = 0.87 * fyv;
   const sb = getStressBlockParams(fcu);
 
-  const AsProv = barsArea(nBot, diaBot);
-  const AsPrimeProv = barsArea(nTop, diaTop);
+  const AsProv = barsArea(effTensN, effTensDia);
+  const AsPrimeProv = barsArea(effCompN, effCompDia);
   const M_Nmm = Math.abs(M_kNm) * 1e6;
   const V_N = Math.abs(V_kN) * 1e3;
   const T_Nmm = Math.abs(T_kNm) * 1e6;
@@ -60,9 +65,9 @@ export function checkBeamCoP2013(inputs) {
   let flangeGovernsWeb = false;
 
   // For flanged beam, check if stress block lies inside flange (M <= Mf)
-  const Mf_Nmm = beamType === 'flanged' ? sb.fcd * bEff * hf * (d - hf / 2) : Infinity;
+  const Mf_Nmm = (!isHogging && beamType === 'flanged') ? sb.fcd * bEff * hf * (d - hf / 2) : Infinity;
 
-  if (beamType === 'flanged' && M_Nmm > Mf_Nmm) {
+  if (!isHogging && beamType === 'flanged' && M_Nmm > Mf_Nmm) {
     // Neutral axis below flange: concrete compression in flange overhangs + web
     flangeGovernsWeb = true;
     const M_overhang = sb.fcd * (bEff - bw) * hf * (d - hf / 2);
@@ -260,9 +265,11 @@ export function checkBeamCoP2013(inputs) {
   const formulaSheets = {
     flexure: [
       {
-        label: 'Effective Depths & Concrete Stress Block (Cl. 6.1.2.4, Fig. 6.1)',
-        formula: 'd = h − c − Ø_link − Ø_bot/2 ;  d\' = c + Ø_link + Ø_top/2 ;  f_cd = 0.67·fcu/1.5',
-        sub: `d = ${h} − ${cover} − ${linkDia} − ${diaBot / 2} = ${d.toFixed(1)} mm; d' = ${dPrime.toFixed(1)} mm; f_cd = ${sb.fcd.toFixed(2)} MPa (λ_s = ${sb.lambdaS}, K' = ${sb.kPrime})`
+        label: isHogging ? 'Effective Depths — Hogging (Top Tension, Cl. 6.1.2.4)' : 'Effective Depths & Concrete Stress Block (Cl. 6.1.2.4, Fig. 6.1)',
+        formula: isHogging
+          ? 'd = h − c − Ø_link − Ø_top/2 (Top Tension) ;  d\' = c + Ø_link + Ø_bot/2 ;  f_cd = 0.67·fcu/1.5'
+          : 'd = h − c − Ø_link − Ø_bot/2 ;  d\' = c + Ø_link + Ø_top/2 ;  f_cd = 0.67·fcu/1.5',
+        sub: `d = ${h} − ${cover} − ${linkDia} − ${effTensDia / 2} = ${d.toFixed(1)} mm; d' = ${dPrime.toFixed(1)} mm; f_cd = ${sb.fcd.toFixed(2)} MPa (λ_s = ${sb.lambdaS}, K' = ${sb.kPrime})${isHogging ? ' [Hogging: Top bars in tension]' : ''}`
       },
       {
         label: beamType === 'flanged' ? 'Flanged Beam Moment Factor K vs K\'' : 'Rectangular Moment Factor K vs K\'',
@@ -276,7 +283,7 @@ export function checkBeamCoP2013(inputs) {
         formula: AsPrimeReq > 0
           ? 'x = (x/d)_max·d ;  As\' = (M − K\'·fcu·b·d²)/(f_sc·(d − d\')) ;  As = K\'·fcu·b·d²/(0.87·fy·z) + As\'·f_sc/(0.87·fy)'
           : 'z = d·[0.5 + √(0.25 − K/0.893)] ≤ 0.95d ;  As = M / (0.87·fy·z) ≥ As,min',
-        sub: `z = ${z.toFixed(1)} mm (${(z / d).toFixed(3)}d), x = ${x.toFixed(1)} mm → As,req = ${Math.round(AsReq)} (min ${Math.round(AsMin)}) vs Prov ${nBot}T${diaBot} (${Math.round(AsProv)} mm²); As',req = ${Math.round(AsPrimeReq)} vs Prov ${nTop}T${diaTop} (${Math.round(AsPrimeProv)} mm²)`
+        sub: `z = ${z.toFixed(1)} mm (${(z / d).toFixed(3)}d), x = ${x.toFixed(1)} mm → As,req = ${Math.round(AsReq)} (min ${Math.round(AsMin)}) vs Prov ${effTensN}T${effTensDia} (${Math.round(AsProv)} mm²); As',req = ${Math.round(AsPrimeReq)} vs Prov ${effCompN}T${effCompDia} (${Math.round(AsPrimeProv)} mm²)`
       }
     ],
     shear: [
@@ -373,7 +380,8 @@ export function checkBeamCoP2013(inputs) {
     },
     material: { fcu, fy, fyv, fcd: +sb.fcd.toFixed(2), lambdaS: sb.lambdaS, kPrime: sb.kPrime },
     flexure: {
-      mode,
+      mode: isHogging ? `Hogging (Top Tension) — ${mode}` : mode,
+      isHogging,
       flangeGovernsWeb,
       K: +K.toFixed(4),
       kPrime: sb.kPrime,

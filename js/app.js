@@ -207,12 +207,63 @@ function selectOptions(arr, selected, prefix = '', suffix = '') {
   return arr.map(v => `<option value="${v}" ${Number(v) === Number(selected) ? 'selected' : ''}>${prefix}${v}${suffix}</option>`).join('');
 }
 
+const STORAGE_KEY = 'cop-concrete-2013-state-v1';
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function saveAppState() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      lang: state.lang,
+      activeModule: state.activeModule,
+      beam: state.beam,
+      slab: state.slab,
+      column: state.column,
+      circol: state.circol,
+      wall: state.wall,
+      punching: state.punching,
+      footing: state.footing,
+      stair: state.stair,
+      tank: state.tank
+    }));
+  } catch (_) {}
+}
+
+function loadAppState() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.lang === 'en' || saved.lang === 'zh') state.lang = saved.lang;
+    const mods = ['beam', 'slab', 'column', 'circol', 'wall', 'punching', 'footing', 'stair', 'tank'];
+    if (mods.includes(saved.activeModule)) state.activeModule = saved.activeModule;
+    for (const m of mods) {
+      if (saved[m] && typeof saved[m] === 'object') {
+        state[m] = { ...PRESETS[m][0].data, ...saved[m] };
+      }
+    }
+  } catch (_) {}
+}
+
 // ==================== INITIALIZATION ====================
 function init() {
+  loadAppState();
   document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.classList.toggle('active', tab.dataset.module === state.activeModule);
     tab.addEventListener('click', () => {
       state.activeModule = tab.dataset.module;
       document.querySelectorAll('.nav-tab').forEach(x => x.classList.toggle('active', x === tab));
+      saveAppState();
       renderSidebar();
       recalculateAndRender();
     });
@@ -220,6 +271,7 @@ function init() {
 
   $('btnLang').addEventListener('click', () => {
     state.lang = state.lang === 'en' ? 'zh' : 'en';
+    saveAppState();
     applyHeaderI18n();
     renderSidebar();
     recalculateAndRender();
@@ -313,7 +365,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-3">
           <div class="field"><label>${L('fy (MPa)', '主筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -387,7 +439,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -450,7 +502,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-3">
           <div class="field"><label>${L('fy (MPa)', '主筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -510,7 +562,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-3">
           <div class="field"><label>${L('fy (MPa)', '主筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -576,7 +628,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -633,7 +685,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>${L('Link fyv (MPa)', '箍筋 fyv (MPa)')}</label><input type="number" data-k="fyv" value="${nv(d.fyv)}" step="10"/></div>
@@ -698,7 +750,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')} ${L('& Soil', '與地基')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-3">
           <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -769,7 +821,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -829,7 +881,7 @@ function renderSidebar() {
         <div class="input-group-title">${t('secMaterial')} ${L('(BS 8007)', '(BS 8007)')}</div>
         <div class="grid-2">
           <div class="field"><label>${t('labelGrade')}</label><select data-k="fcu">${selectOptions(CONCRETE_GRADES, d.fcu, 'C')}</select></div>
-          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${d.ref}"/></div>
+          <div class="field"><label>${t('labelProjectRef')}</label><input type="text" data-k="ref" value="${escHtml(d.ref)}"/></div>
         </div>
         <div class="grid-3">
           <div class="field"><label>${L('fy (MPa)', '鋼筋 fy (MPa)')}</label><input type="number" data-k="fy" value="${nv(d.fy)}" step="10"/></div>
@@ -899,6 +951,7 @@ function renderSidebar() {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.pidx, 10);
       state[mod] = { ...PRESETS[mod][idx].data };
+      saveAppState();
       renderSidebar();
       recalculateAndRender();
     });
@@ -921,6 +974,7 @@ function renderSidebar() {
         state[mod][key] = el.value;
       }
       if (key === 'beamType' || key === 'slabType' || key === 'eccentric') renderSidebar();
+      saveAppState();
       recalculateAndRender();
     });
   });
@@ -1038,12 +1092,131 @@ function renderInvalidInputState(errors) {
   $('checksGrid').innerHTML = '';
 }
 
+function getModuleWarnings(mod, d) {
+  const isZh = state.lang === 'zh';
+  const L = (en, zh) => (isZh ? zh : en);
+  const w = [];
+  if (Number.isFinite(d.cover) && d.cover < 20) {
+    w.push(L(`Nominal cover (${d.cover} mm) is below typical HK CoP 2013 minimum durability cover (≥ 25 mm).`, `保護層 (${d.cover} mm) 低於香港混凝土守則一般最小耐久性要求 (≥ 25 mm)。`));
+  }
+  if (mod === 'beam') {
+    if (Number.isFinite(d.bw) && d.bw > 3000) w.push(L(`Beam width bw = ${d.bw} mm is unusually large — verify input units (mm).`, `梁寬 bw = ${d.bw} mm 偏大，請確認單位是否為 mm。`));
+    if (Number.isFinite(d.h) && d.h > 4000) w.push(L(`Beam depth h = ${d.h} mm is unusually large — verify input units (mm).`, `梁高 h = ${d.h} mm 偏大，請確認單位是否為 mm。`));
+    if (Number.isFinite(d.M_kNm) && d.M_kNm < 0) w.push(L(`Hogging moment (M = ${d.M_kNm} kNm): top bars checked in tension, bottom bars in compression.`, `負彎矩 (M = ${d.M_kNm} kNm)：已切換為面筋受拉、底筋受壓計算。`));
+  } else if (mod === 'tank') {
+    if (Number.isFinite(d.tw) && d.tw > 2000) w.push(L(`Wall thickness tw = ${d.tw} mm is unusually large — verify input units (mm).`, `池壁厚 tw = ${d.tw} mm 偏大，請確認單位是否為 mm。`));
+    if (Number.isFinite(d.tb) && d.tb > 2500) w.push(L(`Base thickness tb = ${d.tb} mm is unusually large — verify input units (mm).`, `底板厚 tb = ${d.tb} mm 偏大，請確認單位是否為 mm。`));
+  } else if (mod === 'column' && ((Number.isFinite(d.b) && d.b > 3000) || (Number.isFinite(d.h) && d.h > 3000))) {
+    w.push(L('Column dimension > 3000 mm is unusually large — verify input units (mm).', '柱截面尺寸 > 3000 mm 偏大，請確認單位是否為 mm。'));
+  } else if (mod === 'circol' && Number.isFinite(d.D) && d.D > 4000) {
+    w.push(L(`Column diameter D = ${d.D} mm is unusually large — verify input units (mm).`, `圓柱直徑 D = ${d.D} mm 偏大，請確認單位是否為 mm。`));
+  }
+  return w;
+}
+
+const ZH_PHRASES = [
+  // Module check card titles (1..6)
+  ['Flexural Capacity (Bending)', '抗彎承載力驗算 (Bending)'],
+  ['Shear Capacity & Links', '抗剪承載力與箍筋驗算'],
+  ['Torsion & Combined Shear-Torsion Design', '抗扭與剪扭共同作用設計'],
+  ['Deflection Control (Span/Depth)', '撓度控制檢核 (跨高比 L/d)'],
+  ['Crack Control, Bar Spacing & Anchorage', '裂縫控制、鋼筋間距與錨固'],
+  ['Short-Span Flexure (X-Direction)', '短跨抗彎設計 (X 向)'],
+  ['Long-Span / Distribution Steel (Y-Direction)', '長跨／分佈筋設計 (Y 向)'],
+  ['Solid Slab Shear (No Links)', '樓板無箍筋抗剪驗算'],
+  ['Deflection Control & Bar Spacing Limits', '撓度控制與鋼筋間距限值'],
+  ['Slenderness Classification & Additional Moments', '長細比分類與二階附加彎矩'],
+  ['Slenderness Classification & Resultant Design Moment', '長細比分類與合成設計彎矩'],
+  ['Biaxial Bending & Exact Strain-Compatibility N–M Check', '雙向壓彎與應變協調 N–M 驗算'],
+  ['Exact Circular-Segment Strain-Compatibility N–M Check', '精確圓缺應變協調 N–M 驗算'],
+  ['Column Shear Check (Axial-Compression Enhanced)', '柱抗剪驗算 (軸壓增強)'],
+  ['Circular Column Shear Check (Axial-Compression Enhanced)', '圓形柱抗剪驗算 (軸壓增強)'],
+  ['HK CoP Concrete 2013 Circular Column Detailing', '香港混凝土守則 2013 圓形柱構造檢核'],
+  ['HK CoP Concrete 2013 Column Detailing', '香港混凝土守則 2013 柱構造檢核'],
+  ['In-Plane Combined Axial & Bending (N, M_in)', '平面內壓彎組合驗算 (N, M_in)'],
+  ['Out-of-Plane Axial, Slenderness & Transverse Bending', '平面外軸壓、長細比與橫向彎矩'],
+  ['In-Plane Horizontal Shear Check', '平面內水平抗剪驗算'],
+  ['HK Wall Detailing & Slenderness Limits', '香港剪力牆構造與長細比限值'],
+  ['Column Face Shear Stress (v0 ≤ vmax)', '柱邊最大剪應力驗算 (v0 ≤ vmax)'],
+  ['Basic Perimeter u1 (1.5d) & Punching Shear Links', '基本周界 u1 (1.5d) 與抗沖切箍筋'],
+  ['Successive Outer Control Perimeters (Spaced at 0.75d)', '外圍連續控制周界檢核 (間距 0.75d)'],
+  ['SLS Soil Bearing Pressure, Eccentricity & Uplift Check', 'SLS 地基承載力、偏心與上拔驗算'],
+  ['ULS Flexural Design at Column Faces (All 4 Faces Checked)', 'ULS 柱邊抗彎配筋設計 (四面全檢)'],
+  ['ULS One-Way Beam Shear Check (at 1.0d from Column Faces)', 'ULS 單向梁式抗剪驗算 (柱邊 1.0d)'],
+  ['ULS Two-Way Punching Shear (Column Face u0 & Clipped 1.5d Perimeter u1)', 'ULS 雙向沖切驗算 (柱邊 u0 與截斷周界 u1)'],
+  ['Anchorage Length, Rebar Banding & Spacing Detailing', '錨固長度、鋼筋集中佈置與間距構造'],
+  ['Staircase Geometry & Sloped Dead / Live Loading', '樓梯幾何尺寸與斜板恒／活荷載'],
+  ['3-Segment Static Analysis (Reactions, Zero-Shear x0 & Moments)', '三段式靜力分析 (反力、零剪力點與彎矩)'],
+  ['Waist Slab Flexure — Midspan Bottom, Support Top & Distribution Steel', '腰板抗彎 — 跨中底筋、支座面筋與分佈筋'],
+  ['Waist Slab Shear Check (No Shear Links)', '腰板無箍筋抗剪驗算'],
+  ['Deflection Control Check (Span / Effective Depth)', '撓度控制檢核 (跨度／有效高度)'],
+  ['Anchorage Length, Bar Spacing & Re-Entrant Throat Detailing', '錨固長度、鋼筋間距與內凹角構造'],
+  ['Hydrostatic Liquid Pressure & Two-Way Tank Wall Analysis', '靜水壓力與雙向池壁分析'],
+  ['ULS Flexural & Direct Tension Design (Wall & Base Continuity)', 'ULS 抗彎與直接拉力設計 (池壁與底板連續)'],
+  ['ULS Wall Base Shear Check (No Shear Links)', 'ULS 池壁底部抗剪驗算 (無箍筋)'],
+  ['SLS Flexural Crack Width Check (Watertightness Control)', 'SLS 抗彎裂縫寬度驗算 (抗滲控制)'],
+  ['BS 8007 Early Thermal Cracking, Durability & Detailing', 'BS 8007 早期溫縮、耐久性與構造檢核'],
+  // Banner KPIs & common labels
+  ['EFF. DEPTH D', '有效高度 D'], ['EFF. DEPTH d', '有效高度 d'], ['Eff. Depth d', '有效高度 d'],
+  ['BOT STEEL', '底層主筋'], ['Bot Steel', '底層主筋'],
+  ['TOP STEEL', '面層鋼筋'], ['Top Steel', '面層鋼筋'],
+  ['LINKS', '箍筋'], ['Links', '箍筋'],
+  ['CAPACITY', '儲水容量'], ['Capacity', '儲水容量'],
+  ['MAX CRACK WK', '最大裂縫 wk'], ['Max Crack wk', '最大裂縫 wk'],
+  ['WALL STEEL (E.F.)', '池壁配筋 (每面)'], ['Wall Steel (E.F.)', '池壁配筋 (每面)'],
+  ['Singly Reinforced', '單筋截面'], ['Doubly Reinforced', '雙筋截面'],
+  ['Hogging (Top Tension)', '負彎矩 (面筋受拉)'],
+  ['Mode', '計算模式'], ['Lever Arm z', '內力臂 z'], ['Shear v / vc', '剪應力 v / vc'],
+  ['Torsion vt / vtu', '扭剪應力 vt / vtu'], ['L/d Actual / Allow', '實配／容許跨高比'],
+  ['Anchorage lbd', '錨固長度 lbd'], ['Storage Volume', '有效儲水量'],
+  ['Aspect Ratio L/H', '長高比 L/H'], ['Hydrostatic p (SLS/ULS)', '靜水壓力 p (SLS/ULS)'],
+  ['Wall Shear v / vc', '池壁剪應力 v / vc'], ['Crack wk (V / H)', '裂縫寬度 wk (豎／水平)'],
+  ['Punching Perimeters (Plan)', '沖切控制周界 (平面圖)'],
+  ['Water Tank Section & Plan (CAD)', '水缸剖面與平面圖 (CAD)'],
+  ['Staircase Elevation & Rebar Detail', '樓梯立面與配筋大樣'],
+  ['Footings Plan & Elevation (CAD)', '獨立基礎平面與立面圖 (CAD)'],
+  ['Footing Plan & Elevation (CAD)', '獨立基礎平面與立面圖 (CAD)'],
+  ['Flexure (Cl. 6.1.2.4)', '抗彎驗算 (Cl. 6.1.2.4)'],
+  ['Shear (Cl. 6.1.2.5)', '抗剪驗算 (Cl. 6.1.2.5)'],
+  ['Deflection (Tbl. 7.3–7.5)', '撓度驗算 (表 7.3–7.5)'],
+  ['Bar Spacing / Cracking (Cl. 7.2)', '鋼筋間距／裂縫控制 (Cl. 7.2)'],
+  ['Torsion & Shear-Torsion (Cl. 6.3)', '抗扭與剪扭 (Cl. 6.3)'],
+  ['ULS Flexure (Wall & Base)', 'ULS 抗彎 (池壁與底板)'],
+  ['Materials & Cover', '材料與保護層'], ['Materials & Durability', '材料與耐久性'],
+  ['Provided Reinforcement', '實配鋼筋'], ['Factored Actions (ULS)', '設計內力 (ULS)'],
+  ['Beam Geometry', '梁幾何尺寸'], ['Tank Geometry', '水缸尺寸']
+];
+
+function localizeResultsToZh() {
+  if (state.lang !== 'zh') return;
+  const targets = [$('statusBannerWrap'), $('overviewGrid'), $('checksGrid')].filter(Boolean);
+  for (const root of targets) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const p = node.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        if (p.closest('.formula-eq, .formula-sub, .ur-num, .clause-tag')) return NodeFilter.FILTER_REJECT;
+        if (!node.nodeValue || !/[A-Za-z]/.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let node;
+    while ((node = walker.nextNode())) {
+      let s = node.nodeValue;
+      for (const [en, zh] of ZH_PHRASES) {
+        if (s.includes(en)) s = s.split(en).join(zh);
+      }
+      if (s !== node.nodeValue) node.nodeValue = s;
+    }
+  }
+}
+
 // ==================== MAIN CALCULATION & RENDERING ====================
 function recalculateAndRender() {
   const mod = state.activeModule;
   const d = state[mod];
   const now = new Date().toISOString().slice(0, 10);
-  $('printMeta').innerHTML = `Ref: <strong>${d.ref || mod.toUpperCase()}</strong><br/>Date: ${now}`;
+  $('printMeta').innerHTML = `Ref: <strong>${escHtml(d.ref || mod.toUpperCase())}</strong><br/>Date: ${now}`;
 
   const errs = validateModuleInputs(mod, d);
   if (errs.length > 0) {
@@ -1055,15 +1228,41 @@ function recalculateAndRender() {
   if (btnEx) btnEx.disabled = false;
   if (btnPr) btnPr.disabled = false;
 
-  if (mod === 'beam') renderBeamResults(d, checkBeamCoP2013(d));
-  else if (mod === 'slab') renderSlabResults(d, checkSlabCoP2013(d));
-  else if (mod === 'column') renderColumnResults(d, checkColumnCoP2013(d));
-  else if (mod === 'circol') renderCircularColumnResults(d, checkCircularColumnCoP2013(d));
-  else if (mod === 'wall') renderWallResults(d, checkWallCoP2013(d));
-  else if (mod === 'punching') renderPunchingResults(d, checkPunchingCoP2013(d));
-  else if (mod === 'footing') renderFootingResults(d, checkFootingCoP2013(d));
-  else if (mod === 'stair') renderStairResults(d, checkStairCoP2013(d));
-  else renderWaterTankResults(d, checkWaterTankCoP2013(d));
+  try {
+    if (mod === 'beam') renderBeamResults(d, checkBeamCoP2013(d));
+    else if (mod === 'slab') renderSlabResults(d, checkSlabCoP2013(d));
+    else if (mod === 'column') renderColumnResults(d, checkColumnCoP2013(d));
+    else if (mod === 'circol') renderCircularColumnResults(d, checkCircularColumnCoP2013(d));
+    else if (mod === 'wall') renderWallResults(d, checkWallCoP2013(d));
+    else if (mod === 'punching') renderPunchingResults(d, checkPunchingCoP2013(d));
+    else if (mod === 'footing') renderFootingResults(d, checkFootingCoP2013(d));
+    else if (mod === 'stair') renderStairResults(d, checkStairCoP2013(d));
+    else renderWaterTankResults(d, checkWaterTankCoP2013(d));
+
+    const warns = getModuleWarnings(mod, d);
+    if (warns.length > 0) {
+      const lbl = state.lang === 'zh' ? '工程提示：' : 'Engineering Notice:';
+      $('statusBannerWrap').insertAdjacentHTML('beforeend', `<div class="warn-strip"><strong>${lbl}</strong>${warns.map(escHtml).join(' · ')}</div>`);
+    }
+    localizeResultsToZh();
+  } catch (err) {
+    if (btnEx) btnEx.disabled = true;
+    if (btnPr) btnPr.disabled = true;
+    const isZh = state.lang === 'zh';
+    $('statusBannerWrap').innerHTML = `
+      <div class="status-banner fail">
+        <div class="status-left">
+          <div class="status-pill">${isZh ? '計算錯誤' : 'CALC ERROR'}</div>
+          <div>
+            <div class="status-title">${isZh ? '計算過程發生異常，請檢查輸入數值' : 'Calculation Failed — Check Input Values'}</div>
+            <div class="status-sub">${escHtml(err && err.message ? err.message : String(err))}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    $('overviewGrid').innerHTML = '';
+    $('checksGrid').innerHTML = '';
+  }
 }
 
 function renderBanner(title, res, kpis) {
@@ -1074,8 +1273,8 @@ function renderBanner(title, res, kpis) {
       <div class="status-left">
         <div class="status-pill">${pass ? t('statusPass') : t('statusFail')}</div>
         <div>
-          <div class="status-title">${title}</div>
-          <div class="status-sub">${t('governingCheck')}: <strong class="mono">${res.summary.governingCheck}</strong></div>
+          <div class="status-title">${escHtml(title)}</div>
+          <div class="status-sub">${t('governingCheck')}: <strong class="mono">${escHtml(res.summary.governingCheck)}</strong></div>
         </div>
       </div>
       <div class="kpi-strip">
@@ -1085,8 +1284,8 @@ function renderBanner(title, res, kpis) {
         </div>
         ${kpis.map(([lbl, val]) => `
           <div class="kpi-item">
-            <div class="kpi-label">${lbl}</div>
-            <div class="kpi-val">${val}</div>
+            <div class="kpi-label">${escHtml(lbl)}</div>
+            <div class="kpi-val">${escHtml(val)}</div>
           </div>
         `).join('')}
       </div>
