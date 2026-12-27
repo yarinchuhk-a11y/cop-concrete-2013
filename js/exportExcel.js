@@ -477,7 +477,7 @@ function buildStylesRegistry() {
 // YC Style Standard 13-Column Widths (A..M) for Formula Engine & Schedule
 const YC_COL_WIDTHS = [2.5, 7.2, 2.5, 18.5, 14.0, 10.0, 10.5, 11.5, 18.0, 11.8, 8.8, 13.2, 13.5];
 // YC Style PDF-Mirror 13-Column Widths (A..M): exact 50/50 split in D:G vs H:K & 17.4% Remark L:M
-const PDF_MIRROR_COL_WIDTHS = [1.5, 7.5, 1.8, 17.5, 12.5, 11.5, 11.0, 17.5, 12.5, 11.5, 11.0, 11.5, 12.5];
+const PDF_MIRROR_COL_WIDTHS = [1.5, 7.5, 1.8, 17.5, 12.5, 11.5, 11.0, 17.5, 12.5, 11.5, 11.0, 13.5, 12.5];
 
 class SheetBuilder {
   constructor(colWidths, styleReg = null, ycOptions = null) {
@@ -2768,8 +2768,9 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         const blank = src.f === undefined && (src.v === '' || src.v === null || src.v === undefined);
         if (blank) return null;
         const addr = `${shEng}!${colLetter(idx + 1)}${erow.r}`;
-        if (src.t === 'str' || typeof src.v === 'string') return { f: addr, t: 'str', v: src.v ?? '', s: S.TEXT };
-        return { f: addr, v: Number.isFinite(src.v) ? src.v : 0, s: S.NUM2 };
+        const origS = src.s !== undefined ? src.s : undefined;
+        if (src.t === 'str' || typeof src.v === 'string') return { f: addr, t: 'str', v: src.v ?? '', s: origS !== undefined ? origS : S.TEXT };
+        return { f: addr, v: Number.isFinite(src.v) ? src.v : 0, s: origS !== undefined ? origS : S.NUM2 };
       };
 
       const pTxt = dCell && typeof dCell.v === 'string' ? dCell.v : '';
@@ -2801,10 +2802,10 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         rc[8] = { v: '', s: S.FORMULA_DESC };
         rc[9] = linkCell(9) || { v: '', s: S.TEXT };
         const kL = linkCell(10);
-        rc[10] = kL ? { ...kL, s: S.TEXT_L_UNIT } : { v: '', s: S.TEXT_L_UNIT };
+        rc[10] = kL ? { ...kL } : { v: '', s: S.TEXT_L_UNIT };
         rc[11] = linkCell(11) || { v: '', s: S.TEXT_C };
         const mL = linkCell(12);
-        rc[12] = mL ? { ...mL, s: mL.t === 'str' ? S.TEXT_C : S.NUM3 } : { v: '', s: S.TEXT_C };
+        rc[12] = mL ? { ...mL } : { v: '', s: S.TEXT_C };
         const r = addTrackedRow(rc, Math.min(rh, 48));
         sb.merge(4, r, 5, r);
         sb.merge(7, r, 9, r);
