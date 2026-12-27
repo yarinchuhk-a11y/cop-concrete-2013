@@ -2699,14 +2699,20 @@ function buildFormalPdfMirrorSheet(moduleName, d, res, lang, S, calcSheetName, e
         for (let c = 3; c <= 10; c++) rc[c] = { v: '', s: S.PDF_FIG_BOX };
         addTrackedRow(rc, imgRowH);
       }
+      const chartHPt = nImgRows * imgRowH - 4.7; // subtract top rowOff (60000 EMU ≈ 4.7 pt)
+      const colPts = (c0, c1) => {
+        let chars = 0;
+        for (let ci = c0; ci < c1; ci++) chars += PDF_MIRROR_COL_WIDTHS[ci] || 11;
+        return chars * 5.25 + (c1 - c0) * 3.75 - 6.3; // Excel col width chars→pt minus left colOff (80000 EMU ≈ 6.3 pt)
+      };
       if (group.length === 1) {
         sb.merge(4, r0, 11, r0 + nImgRows - 1);
-        group[0].anchor = { col0: 3, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows };
+        group[0].anchor = { col0: 3, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows, widthPt: colPts(3, 11), heightPt: chartHPt };
       } else {
         sb.merge(4, r0, 7, r0 + nImgRows - 1);
         sb.merge(8, r0, 11, r0 + nImgRows - 1);
-        group[0].anchor = { col0: 3, row0: r0 - 1, col1: 7, row1: r0 - 1 + nImgRows };
-        group[1].anchor = { col0: 7, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows };
+        group[0].anchor = { col0: 3, row0: r0 - 1, col1: 7, row1: r0 - 1 + nImgRows, widthPt: colPts(3, 7), heightPt: chartHPt };
+        group[1].anchor = { col0: 7, row0: r0 - 1, col1: 11, row1: r0 - 1 + nImgRows, widthPt: colPts(7, 11), heightPt: chartHPt };
       }
       addTrackedRow([], 6);
     };

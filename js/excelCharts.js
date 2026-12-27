@@ -167,6 +167,7 @@ class DiagramBuilder {
       xTitle: axis?.x || 'X (mm)',
       yTitle: axis?.y || 'Y (mm)',
       legend: axis?.legend !== false,
+      equalScale: axis?.equalScale !== false,
       series: built
     });
   }
@@ -592,7 +593,7 @@ function addNmChart(b, api, L, cfg) {
   b.addChart(cfg.title, t.f, t.v, [
     { name: L('Envelope', '相關曲線'), points: pts, style: { color: '1D4ED8', width: 14000, marker: 'none' } },
     { name: L('Design', '設計點'), points: design, style: { color: 'DC2626', marker: 'diamond', noLine: true } }
-  ], { x: cfg.xLabel, y: cfg.yLabel, legend: true });
+  ], { x: cfg.xLabel, y: cfg.yLabel, legend: true, equalScale: false });
 }
 
 export function buildModuleDiagram(moduleName, opts) {
@@ -656,12 +657,56 @@ export function buildChartXml(chart, axBase) {
   const yId = axBase + 1;
   const series = chart.series.map((s, i) => seriesXml(s, i)).join('');
   const legend = chart.legend === false ? '' : '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>';
+
+  let xScaling = '<c:scaling><c:orientation val="minMax"/></c:scaling>';
+  let yScaling = '<c:scaling><c:orientation val="minMax"/></c:scaling>';
+  let layoutXml = '<c:layout/>';
+
+  if (chart.equalScale) {
+    // Compute exact bounding box from the 1:1 Frame series (or all points) so X and Y share identical mm-per-pt scale
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    const frameSer = chart.series.find((s) => s.name === 'Frame' || s.name === '外框') || null;
+    const scanSeries = frameSer ? [frameSer] : chart.series;
+    for (const s of scanSeries) {
+      for (const p of s.points) {
+        if (p.na) continue;
+        if (Number.isFinite(p.xv)) { if (p.xv < xMin) xMin = p.xv; if (p.xv > xMax) xMax = p.xv; }
+        if (Number.isFinite(p.yv)) { if (p.yv < yMin) yMin = p.yv; if (p.yv > yMax) yMax = p.yv; }
+      }
+    }
+    if (Number.isFinite(xMin) && Number.isFinite(xMax) && Number.isFinite(yMin) && Number.isFinite(yMax) && xMax > xMin && yMax > yMin) {
+      const rawSpan = Math.max(xMax - xMin, yMax - yMin);
+      const niceStep = rawSpan <= 600 ? 100 : rawSpan <= 1500 ? 200 : rawSpan <= 3500 ? 500 : 1000;
+      const span = Math.ceil(rawSpan / niceStep) * niceStep;
+      const xMid = Math.round((xMin + xMax) / 2 / (niceStep / 2)) * (niceStep / 2);
+      const yMid = Math.round((yMin + yMax) / 2 / (niceStep / 2)) * (niceStep / 2);
+      const axXMin = xMid - span / 2;
+      const axXMax = xMid + span / 2;
+      const axYMin = yMid - span / 2;
+      const axYMax = yMid + span / 2;
+      xScaling = `<c:scaling><c:orientation val="minMax"/><c:max val="${axXMax.toFixed(0)}"/><c:min val="${axXMin.toFixed(0)}"/></c:scaling>`;
+      yScaling = `<c:scaling><c:orientation val="minMax"/><c:max val="${axYMax.toFixed(0)}"/><c:min val="${axYMin.toFixed(0)}"/></c:scaling>`;
+    }
+
+    // Lock the inner <c:plotArea> to a TRUE 1:1 visual square inside the chart box!
+    const a = chart.anchor || {};
+    const chartW = Math.max(120, Number(a.widthPt) || 280);
+    const chartH = Math.max(120, Number(a.heightPt) || 240);
+    const plotSide = Math.min(chartW * 0.72, chartH * 0.70);
+    const wFrac = Math.min(0.88, Math.max(0.18, plotSide / chartW));
+    const hFrac = Math.min(0.76, Math.max(0.25, plotSide / chartH));
+    // Shift slightly right of true center to leave room for Y-axis tick labels + Y-axis title on the left
+    const xFrac = Math.max(0.12, Math.min(1 - wFrac - 0.03, (1 - wFrac) / 2 + 0.02));
+    const yFrac = 0.04;
+    layoutXml = `<c:layout><c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="${xFrac.toFixed(4)}"/><c:y val="${yFrac.toFixed(4)}"/><c:w val="${wFrac.toFixed(4)}"/><c:h val="${hFrac.toFixed(4)}"/></c:manualLayout></c:layout>`;
+  }
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
     <c:chart>
     <c:autoTitleDeleted val="1"/>
     <c:plotArea>
-      <c:layout/>
+      ${layoutXml}
       <c:scatterChart>
         <c:scatterStyle val="lineMarker"/>
         <c:varyColors val="0"/>
@@ -671,7 +716,7 @@ export function buildChartXml(chart, axBase) {
       </c:scatterChart>
       <c:valAx>
         <c:axId val="${xId}"/>
-        <c:scaling><c:orientation val="minMax"/></c:scaling>
+        ${xScaling}
         <c:delete val="0"/>
         <c:axPos val="b"/>
         ${axisTitleXml(chart.xTitle || 'X')}
@@ -685,7 +730,7 @@ export function buildChartXml(chart, axBase) {
       </c:valAx>
       <c:valAx>
         <c:axId val="${yId}"/>
-        <c:scaling><c:orientation val="minMax"/></c:scaling>
+        ${yScaling}
         <c:delete val="0"/>
         <c:axPos val="l"/>
         ${axisTitleXml(chart.yTitle || 'Y')}
